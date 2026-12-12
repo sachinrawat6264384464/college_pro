@@ -1,0 +1,29 @@
+{
+  "name": "college-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise Multi-Department College Management and Student Achievement Platform",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=10.0.0"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "dev:api": "pnpm --filter @cms/api dev",
+    "dev:web": "pnpm --filter @cms/web dev",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css,prisma}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,css,prisma}\"",
+    "db:generate": "pnpm --filter @cms/api db:generate",
+    "db:validate": "pnpm --filter @cms/api db:validate",
+    "db:migrate": "pnpm --filter @cms/api db:migrate",
+    "db:seed": "pnpm --filter @cms/api db:seed"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3"
+  }
+}
