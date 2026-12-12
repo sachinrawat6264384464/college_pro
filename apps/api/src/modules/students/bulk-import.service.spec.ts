@@ -1,0 +1,126 @@
+import { UnprocessableEntityException } from '@nestjs/common';
+import { RoleCode } from '@cms/shared';
+import type { AuthenticatedUser } from '../../core/auth/auth-context.interface';
+import type { PrismaService } from '../../core/prisma/prisma.service';
+import type { AuditService } from '../audit/audit.service';
+import type { MailService } from '../mail/mail.service';
+import { BulkImportService } from './bulk-import.service';
+
+describe('BulkImportService', () => {
+  const mockPrisma = {
+    branch: { findMany: jest.fn() },
+    academicYear: { findMany: jest.fn() },
+    section: { findMany: jest.fn() },
+    semester: { findMany: jest.fn() },
+    user: { findMany: jest.fn(), create: jest.fn() },
+    studentProfile: { findMany: jest.fn(), create: jest.fn() },
+    role: { findUnique: jest.fn() },
+    userRole: { create: jest.fn() },
+    studentEnrollment: { create: jest.fn() },
+    studentStatusHistory: { create: jest.fn() },
+    passwordResetToken: { create: jest.fn() },
+    $transaction: jest.fn(),
+  };
+
+  const mockAudit = { record: jest.fn().mockResolvedValue({ id: 'audit-1' }) };
+  const mockMail = { sendPasswordResetEmail: jest.fn().mockResolvedValue({ delivered: true }) };
+  let service: BulkImportService;
+
+  const admin: AuthenticatedUser = {
+    userId: 'admin-1',
+    institutionId: 'inst-1',
+    email: 'admin@college.edu',
+    roles: [RoleCode.COLLEGE_ADMIN],
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPrisma.branch.findMany.mockResolvedValue([{ id: 'br-cs', code: 'CSE' }]);
+    mockPrisma.academicYear.findMany.mockResolvedValue([{ id: 'ay-26', label: '2026-2027' }]);
+    mockPrisma.section.findMany.mockResolvedValue([
+      { id: 'sec-a', branchId: 'br-cs', academicYearId: 'ay-26', name: 'A' },
+    ]);
+    mockPrisma.semester.findMany.mockResolvedValue([
+      { id: 'sem-1', academicYearId: 'ay-26', number: 1 },
+    ]);
+    mockPrisma.user.findMany.mockResolvedValue([{ email: 'existing@college.edu' }]);
+    mockPrisma.studentProfile.findMany.mockResolvedValue([{ enrollmentNumber: '2026CSE000' }]);
+    mockPrisma.role.findUnique.mockResolvedValue({ id: 'role-stu' });
+    mockPrisma.$transaction.mockImplementation(
+      async (cb: (tx: typeof mockPrisma) => Promise<unknown>) => cb(mockPrisma),
+    );
+
+    service = new BulkImportService(
+      mockPrisma as unknown as PrismaService,
+      mockAudit as unknown as AuditService,
+      mockMail as unknown as MailService,
+    );
+  });
+
+  it('dry-run preview flags in-file duplicates, DB duplicates, and unknown branch codes', async () => {
+    const csv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      '2026CSE001,Aarav Mehta,aarav@college.edu,2026,CSE,2026-2027,A,1',
+      '2026CSE001,Duplicate Enrollment,dup@college.edu,2026,CSE,2026-2027,A,1',
+      '2026CSE002,Existing DB,existing@college.edu,2026,UNKNOWN_BR,2026-2027,A,1',
+    ].join('\n');
+
+    const preview = await service.preview('inst-1', Buffer.from(csv, 'utf8'), 'students.csv');
+
+    expect(preview.totalRows).toBe(3);
+    expect(preview.validCount).toBe(1);
+    expect(preview.canCommit).toBe(false);
+    expect(preview.errorCount).toBeGreaterThanOrEqual(3);
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('aborts commit all-or-nothing with 422 when any row fails validation', async () => {
+    const csv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      '2026CSE001,Valid Row,valid@college.edu,2026,CSE,2026-2027,A,1',
+      '2026CSE000,Existing Enrollment,new@college.edu,2026,CSE,2026-2027,A,1',
+    ].join('\n');
+
+    await expect(
+      service.commit(admin, Buffer.from(csv, 'utf8'), 'students.csv', {}, {}),
+    ).rejects.toThrow(UnprocessableEntityException);
+
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+    expect(mockPrisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('commits all valid rows atomically inside one transaction when errorCount is zero', async () => {
+    const csv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      '2026CSE010,Aarav Mehta,aarav10@college.edu,2026,CSE,2026-2027,A,1',
+      '2026CSE011,Riya Sharma,riya11@college.edu,2026,CSE,2026-2027,A,1',
+    ].join('\n');
+
+    mockPrisma.user.create
+      .mockResolvedValueOnce({ id: 'u-10' })
+      .mockResolvedValueOnce({ id: 'u-11' });
+    mockPrisma.studentProfile.create
+      .mockResolvedValueOnce({ id: 'sp-10' })
+      .mockResolvedValueOnce({ id: 'sp-11' });
+
+    const result = await service.commit(
+      admin,
+      Buffer.from(csv, 'utf8'),
+      'students.csv',
+      { defaultPassword: 'Init@Password1' },
+      {},
+    );
+
+    expect(result.importedCount).toBe(2);
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.user.create).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.studentEnrollment.create).toHaveBeenCalledTimes(2);
+    expect(mockAudit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'STUDENTS_BULK_IMPORTED',
+        afterState: { filename: 'students.csv', importedCount: 2 },
+      }),
+      mockPrisma,
+    );
+  });
+});

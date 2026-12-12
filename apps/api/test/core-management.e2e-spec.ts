@@ -1,0 +1,820 @@
+import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { Test, TestingModule } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { EnrollmentStatus, RoleCode, StudentStatus } from '@cms/shared';
+import { AppModule } from '../src/app.module';
+import { GlobalExceptionFilter } from '../src/core/filters/http-exception.filter';
+import { ResponseInterceptor } from '../src/core/interceptors/response.interceptor';
+import { PrismaService } from '../src/core/prisma/prisma.service';
+
+describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import) (e2e)', () => {
+  let app!: INestApplication;
+  let jwtService!: JwtService;
+
+  const instId = '11111111-1111-4111-8111-111111111111';
+  const campusId = '22222222-2222-4222-8222-222222222222';
+  const deptCsId = '33333333-3333-4333-8333-333333333333';
+  const deptMechId = '44444444-4444-4444-8444-444444444444';
+  const progCsId = '55555555-5555-4555-8555-555555555555';
+  const branchCsId = '66666666-6666-4666-8666-666666666666';
+  const year2026Id = '77777777-7777-4777-8777-777777777777';
+  const secCsAId = '88888888-8888-4888-8888-888888888888';
+  const secCsBId = '99999999-9999-4999-8999-999999999999';
+  const sem1Id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  const adminUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const hodCsUserId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  const coordCsAUserId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+  const facultyCsUserId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const stuAUserId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const stuBUserId = '12121212-1212-4121-8121-121212121212';
+  const stuAProfileId = '23232323-2323-4232-8232-232323232323';
+  const stuBProfileId = '34343434-3434-4343-8343-343434343434';
+
+  const rolesTable = [
+    { id: 'role-ca', code: RoleCode.COLLEGE_ADMIN, name: 'College Admin' },
+    { id: 'role-hod', code: RoleCode.HOD, name: 'HOD' },
+    { id: 'role-coord', code: RoleCode.DEPARTMENT_COORDINATOR, name: 'Department Coordinator' },
+    { id: 'role-fac', code: RoleCode.FACULTY, name: 'Faculty' },
+    { id: 'role-stu', code: RoleCode.STUDENT, name: 'Student' },
+  ];
+
+  interface UserRow {
+    id: string;
+    institutionId: string;
+    email: string;
+    passwordHash: string;
+    fullName: string;
+    phone: string | null;
+    avatarUrl: string | null;
+    isActive: boolean;
+    lastLoginAt: Date | null;
+    createdAt: Date;
+    updatedAt: Date;
+    deletedAt: Date | null;
+    roles: RoleCode[];
+  }
+
+  interface StudentProfileRow {
+    id: string;
+    institutionId: string;
+    userId: string;
+    enrollmentNumber: string;
+    rollNumber: string | null;
+    admissionYear: number;
+    status: StudentStatus;
+    deletedAt: Date | null;
+    createdAt: Date;
+  }
+
+  interface EnrollmentRow {
+    id: string;
+    studentId: string;
+    branchId: string;
+    academicYearId: string;
+    sectionId: string;
+    semesterId: string;
+    status: EnrollmentStatus;
+    enrolledAt: Date;
+    deletedAt: Date | null;
+  }
+
+  let users: UserRow[] = [];
+  let students: StudentProfileRow[] = [];
+  let enrollments: EnrollmentRow[] = [];
+  const auditLogs: Array<Record<string, unknown>> = [];
+
+  const departments = [
+    {
+      id: deptCsId,
+      institutionId: instId,
+      campusId,
+      code: 'CSE',
+      name: 'Computer Science',
+      hodUserId: hodCsUserId,
+      isActive: true,
+      deletedAt: null,
+    },
+    {
+      id: deptMechId,
+      institutionId: instId,
+      campusId,
+      code: 'MECH',
+      name: 'Mechanical Engineering',
+      hodUserId: null,
+      isActive: true,
+      deletedAt: null,
+    },
+  ];
+
+  const branches = [
+    {
+      id: branchCsId,
+      institutionId: instId,
+      programId: progCsId,
+      code: 'CSE',
+      name: 'CSE Core',
+      deletedAt: null,
+      program: {
+        id: progCsId,
+        code: 'BTECH_CSE',
+        name: 'B.Tech CSE',
+        departmentId: deptCsId,
+        department: { id: deptCsId, code: 'CSE', name: 'Computer Science' },
+      },
+    },
+  ];
+
+  const academicYears = [
+    { id: year2026Id, institutionId: instId, label: '2026-2027', deletedAt: null },
+  ];
+
+  const sections = [
+    {
+      id: secCsAId,
+      institutionId: instId,
+      branchId: branchCsId,
+      academicYearId: year2026Id,
+      name: 'A',
+      deletedAt: null,
+      branch: branches[0],
+    },
+    {
+      id: secCsBId,
+      institutionId: instId,
+      branchId: branchCsId,
+      academicYearId: year2026Id,
+      name: 'B',
+      deletedAt: null,
+      branch: branches[0],
+    },
+  ];
+
+  const semesters = [
+    { id: sem1Id, institutionId: instId, academicYearId: year2026Id, number: 1, name: 'Sem 1', deletedAt: null },
+  ];
+
+  function hydrateStudent(profile: StudentProfileRow) {
+    const user = users.find((u) => u.id === profile.userId);
+    const stuEnrollments = enrollments
+      .filter((e) => e.studentId === profile.id && e.deletedAt === null)
+      .map((e) => ({
+        ...e,
+        branch: branches.find((b) => b.id === e.branchId),
+        academicYear: academicYears.find((y) => y.id === e.academicYearId),
+        section: sections.find((s) => s.id === e.sectionId),
+        semester: semesters.find((sem) => sem.id === e.semesterId),
+      }));
+    return {
+      ...profile,
+      user: user
+        ? {
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            phone: user.phone,
+            avatarUrl: user.avatarUrl,
+            isActive: user.isActive,
+            lastLoginAt: user.lastLoginAt,
+          }
+        : null,
+      enrollments: stuEnrollments,
+      statusHistory: [],
+    };
+  }
+
+  function enrollmentMatchesFilter(
+    enrollment: EnrollmentRow,
+    filter: Record<string, unknown>,
+  ): boolean {
+    if (filter.sectionId && enrollment.sectionId !== filter.sectionId) return false;
+    if (filter.branchId && enrollment.branchId !== filter.branchId) return false;
+    if (filter.academicYearId && enrollment.academicYearId !== filter.academicYearId) return false;
+    if (filter.semesterId && enrollment.semesterId !== filter.semesterId) return false;
+    if (filter.studentId && enrollment.studentId !== filter.studentId) return false;
+    if (filter.branch && typeof filter.branch === 'object') {
+      const branch = branches.find((b) => b.id === enrollment.branchId);
+      const progFilter = (filter.branch as { program?: { departmentId?: unknown } }).program;
+      if (progFilter?.departmentId) {
+        if (typeof progFilter.departmentId === 'string') {
+          if (branch?.program.departmentId !== progFilter.departmentId) return false;
+        } else if (
+          typeof progFilter.departmentId === 'object' &&
+          'in' in progFilter.departmentId
+        ) {
+          const allowed = (progFilter.departmentId as { in: string[] }).in;
+          if (!branch || !allowed.includes(branch.program.departmentId)) return false;
+        }
+      }
+    }
+    if (Array.isArray(filter.OR)) {
+      return filter.OR.some((sub) => enrollmentMatchesFilter(enrollment, sub as Record<string, unknown>));
+    }
+    if (Array.isArray(filter.AND)) {
+      return filter.AND.every((sub) => enrollmentMatchesFilter(enrollment, sub as Record<string, unknown>));
+    }
+    return true;
+  }
+
+  const mockPrisma = {
+    $connect: jest.fn(),
+    $disconnect: jest.fn(),
+    $transaction: jest.fn(),
+    userSession: {
+      findUnique: jest.fn(async ({ where }: { where: { id: string } }) => {
+        const userId = where.id.replace('sess-', '');
+        const user = users.find((u) => u.id === userId && u.deletedAt === null);
+        if (!user) return null;
+        return {
+          id: where.id,
+          userId: user.id,
+          revokedAt: null,
+          expiresAt: new Date(Date.now() + 60_000),
+          user: {
+            ...user,
+            institution: { id: instId, isActive: true, deletedAt: null },
+            userRoles: user.roles.map((code) => ({ role: { code } })),
+          },
+        };
+      }),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    role: {
+      findMany: jest.fn(async ({ where }: { where: { code: { in: RoleCode[] } } }) =>
+        rolesTable.filter((r) => where.code.in.includes(r.code)),
+      ),
+      findUnique: jest.fn(async ({ where }: { where: { code: RoleCode } }) =>
+        rolesTable.find((r) => r.code === where.code) ?? null,
+      ),
+    },
+    user: {
+      findMany: jest.fn(async ({ where }: { where: { institutionId?: string } }) =>
+        users.filter((u) => u.institutionId === (where.institutionId ?? instId) && u.deletedAt === null),
+      ),
+      findFirst: jest.fn(async ({ where }: { where: { id?: string; email?: string; institutionId?: string } }) =>
+        users.find(
+          (u) =>
+            u.institutionId === (where.institutionId ?? instId) &&
+            u.deletedAt === null &&
+            (!where.id || u.id === where.id) &&
+            (!where.email || u.email === where.email),
+        ) ?? null,
+      ),
+      create: jest.fn(async ({ data }: { data: Omit<UserRow, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'roles' | 'lastLoginAt' | 'avatarUrl'> }) => {
+        const row: UserRow = {
+          id: randomUUID(),
+          institutionId: data.institutionId,
+          email: data.email,
+          passwordHash: data.passwordHash,
+          fullName: data.fullName,
+          phone: data.phone ?? null,
+          avatarUrl: null,
+          isActive: data.isActive ?? true,
+          lastLoginAt: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          deletedAt: null,
+          roles: [],
+        };
+        users.push(row);
+        return row;
+      }),
+      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<UserRow> }) => {
+        const found = users.find((u) => u.id === where.id);
+        if (found) {
+          Object.assign(found, data, { updatedAt: new Date() });
+        }
+        return found;
+      }),
+      findUniqueOrThrow: jest.fn(async ({ where }: { where: { id: string } }) => {
+        const found = users.find((u) => u.id === where.id);
+        if (!found) {
+          throw new Error('User not found');
+        }
+        return {
+          ...found,
+          userRoles: found.roles.map((code) => ({
+            role: rolesTable.find((r) => r.code === code) ?? { id: code, code, name: code },
+          })),
+        };
+      }),
+    },
+    userRole: {
+      create: jest.fn(async ({ data }: { data: { userId: string; roleId: string } }) => {
+        const user = users.find((u) => u.id === data.userId);
+        const role = rolesTable.find((r) => r.id === data.roleId);
+        if (user && role && !user.roles.includes(role.code)) {
+          user.roles.push(role.code);
+        }
+        return data;
+      }),
+      createMany: jest.fn(async ({ data }: { data: Array<{ userId: string; roleId: string }> }) => {
+        for (const item of data) {
+          const user = users.find((u) => u.id === item.userId);
+          const role = rolesTable.find((r) => r.id === item.roleId);
+          if (user && role && !user.roles.includes(role.code)) {
+            user.roles.push(role.code);
+          }
+        }
+        return { count: data.length };
+      }),
+    },
+    department: {
+      findMany: jest.fn(async ({ where }: { where: { hodUserId?: string; institutionId: string } }) =>
+        departments.filter(
+          (d) =>
+            d.institutionId === where.institutionId &&
+            (!where.hodUserId || d.hodUserId === where.hodUserId),
+        ),
+      ),
+      findFirst: jest.fn(async ({ where }: { where: { id?: string; institutionId: string } }) =>
+        departments.find(
+          (d) => d.institutionId === where.institutionId && (!where.id || d.id === where.id),
+        ) ?? null,
+      ),
+    },
+    program: {
+      count: jest.fn().mockResolvedValue(1),
+    },
+    branch: {
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn(async () => branches),
+      findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
+        branches.find((b) => b.id === where.id) ?? null,
+      ),
+    },
+    academicYear: {
+      findMany: jest.fn(async () => academicYears),
+      findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
+        academicYears.find((y) => y.id === where.id) ?? null,
+      ),
+    },
+    section: {
+      findMany: jest.fn(async () => sections),
+      findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
+        sections.find((s) => s.id === where.id) ?? null,
+      ),
+    },
+    semester: {
+      findMany: jest.fn(async () => semesters),
+      findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
+        semesters.find((s) => s.id === where.id) ?? null,
+      ),
+    },
+    coordinatorAssignment: {
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn(async ({ where }: { where: { coordinatorUserId?: string } }) =>
+        where.coordinatorUserId === coordCsAUserId || !where.coordinatorUserId
+          ? [
+              {
+                id: 'assign-cs-a',
+                coordinatorUserId: coordCsAUserId,
+                departmentId: deptCsId,
+                branchId: branchCsId,
+                academicYearId: year2026Id,
+                sectionId: secCsAId,
+                coordinator: { id: coordCsAUserId, fullName: 'Coord A', email: 'coord@college.edu' },
+                department: departments[0],
+                branch: branches[0],
+                academicYear: academicYears[0],
+                section: sections[0],
+              },
+            ]
+          : [],
+      ),
+    },
+    facultyProfile: {
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn(async ({ where }: { where: { userId: string } }) =>
+        where.userId === facultyCsUserId ? [{ departmentId: deptCsId }] : [],
+      ),
+    },
+    studentEnrollment: {
+      count: jest.fn(async () => enrollments.length),
+      findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
+        return enrollments
+          .filter((e) => enrollmentMatchesFilter(e, where))
+          .map((e) => {
+            const prof = students.find((s) => s.id === e.studentId);
+            const user = users.find((u) => u.id === prof?.userId);
+            return {
+              ...e,
+              student: {
+                id: prof?.id,
+                enrollmentNumber: prof?.enrollmentNumber,
+                rollNumber: prof?.rollNumber,
+                status: prof?.status,
+                user: { id: user?.id, fullName: user?.fullName, email: user?.email, phone: user?.phone },
+              },
+              branch: branches[0],
+              academicYear: academicYears[0],
+              section: sections.find((s) => s.id === e.sectionId),
+              semester: semesters[0],
+            };
+          });
+      }),
+      create: jest.fn(async ({ data }: { data: Omit<EnrollmentRow, 'id' | 'enrolledAt' | 'deletedAt'> }) => {
+        const row: EnrollmentRow = {
+          id: randomUUID(),
+          ...data,
+          enrolledAt: new Date(),
+          deletedAt: null,
+        };
+        enrollments.push(row);
+        return row;
+      }),
+    },
+    studentProfile: {
+      findMany: jest.fn(async ({ where }: { where: { enrollments?: { some: Record<string, unknown> } } }) => {
+        const matched = students.filter((s) => {
+          if (s.deletedAt !== null) return false;
+          if (where.enrollments?.some) {
+            const stuEnr = enrollments.filter((e) => e.studentId === s.id);
+            return stuEnr.some((e) => enrollmentMatchesFilter(e, where.enrollments!.some));
+          }
+          return true;
+        });
+        return matched.map(hydrateStudent);
+      }),
+      count: jest.fn(async ({ where }: { where: { enrollments?: { some: Record<string, unknown> } } }) => {
+        return students.filter((s) => {
+          if (s.deletedAt !== null) return false;
+          if (where.enrollments?.some) {
+            const stuEnr = enrollments.filter((e) => e.studentId === s.id);
+            return stuEnr.some((e) => enrollmentMatchesFilter(e, where.enrollments!.some));
+          }
+          return true;
+        }).length;
+      }),
+      findFirst: jest.fn(
+        async ({ where }: { where: { id?: string; userId?: string; enrollmentNumber?: string } }) => {
+          const found = students.find(
+            (s) =>
+              s.deletedAt === null &&
+              (!where.id || s.id === where.id) &&
+              (!where.userId || s.userId === where.userId) &&
+              (!where.enrollmentNumber || s.enrollmentNumber === where.enrollmentNumber),
+          );
+          return found ? hydrateStudent(found) : null;
+        },
+      ),
+      create: jest.fn(async ({ data }: { data: Omit<StudentProfileRow, 'id' | 'deletedAt' | 'createdAt'> }) => {
+        const row: StudentProfileRow = {
+          id: randomUUID(),
+          ...data,
+          deletedAt: null,
+          createdAt: new Date(),
+        };
+        students.push(row);
+        return row;
+      }),
+    },
+    studentStatusHistory: {
+      create: jest.fn().mockResolvedValue({ id: 'ssh-1' }),
+    },
+    auditLog: {
+      create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        auditLogs.push(data);
+        return { id: randomUUID(), ...data };
+      }),
+    },
+    securityEvent: {
+      create: jest.fn().mockResolvedValue({ id: 'sec-1' }),
+    },
+  };
+
+  async function tokenFor(userId: string): Promise<string> {
+    return jwtService.signAsync(
+      { sub: userId, inst: instId, sid: `sess-${userId}`, type: 'access' },
+      { secret: process.env.JWT_ACCESS_SECRET, expiresIn: '15m' },
+    );
+  }
+
+  beforeAll(async () => {
+    mockPrisma.$transaction.mockImplementation(
+      async (cb: (tx: typeof mockPrisma) => Promise<unknown>) => cb(mockPrisma),
+    );
+
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    })
+      .overrideProvider(PrismaService)
+      .useValue(mockPrisma)
+      .compile();
+
+    app = moduleFixture.createNestApplication();
+    app.use(cookieParser());
+    app.setGlobalPrefix('api');
+    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    app.useGlobalFilters(new GlobalExceptionFilter());
+    app.useGlobalInterceptors(new ResponseInterceptor());
+    await app.init();
+
+    jwtService = app.get(JwtService);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  beforeEach(() => {
+    auditLogs.length = 0;
+    users = [
+      {
+        id: adminUserId,
+        institutionId: instId,
+        email: 'admin@college.edu',
+        passwordHash: 'hash',
+        fullName: 'College Admin',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.COLLEGE_ADMIN],
+      },
+      {
+        id: hodCsUserId,
+        institutionId: instId,
+        email: 'hod.cs@college.edu',
+        passwordHash: 'hash',
+        fullName: 'HOD CS',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.HOD],
+      },
+      {
+        id: coordCsAUserId,
+        institutionId: instId,
+        email: 'coord.csa@college.edu',
+        passwordHash: 'hash',
+        fullName: 'Coord CS A',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      },
+      {
+        id: facultyCsUserId,
+        institutionId: instId,
+        email: 'fac.cs@college.edu',
+        passwordHash: 'hash',
+        fullName: 'Faculty CS',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.FACULTY],
+      },
+      {
+        id: stuAUserId,
+        institutionId: instId,
+        email: 'stua@college.edu',
+        passwordHash: 'hash',
+        fullName: 'Student A',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.STUDENT],
+      },
+      {
+        id: stuBUserId,
+        institutionId: instId,
+        email: 'stub@college.edu',
+        passwordHash: 'hash',
+        fullName: 'Student B',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.STUDENT],
+      },
+    ];
+
+    students = [
+      {
+        id: stuAProfileId,
+        institutionId: instId,
+        userId: stuAUserId,
+        enrollmentNumber: '2026CSE001',
+        rollNumber: 'A-01',
+        admissionYear: 2026,
+        status: StudentStatus.ACTIVE,
+        deletedAt: null,
+        createdAt: new Date(),
+      },
+      {
+        id: stuBProfileId,
+        institutionId: instId,
+        userId: stuBUserId,
+        enrollmentNumber: '2026CSE002',
+        rollNumber: 'B-01',
+        admissionYear: 2026,
+        status: StudentStatus.ACTIVE,
+        deletedAt: null,
+        createdAt: new Date(),
+      },
+    ];
+
+    enrollments = [
+      {
+        id: 'enr-a',
+        studentId: stuAProfileId,
+        branchId: branchCsId,
+        academicYearId: year2026Id,
+        sectionId: secCsAId,
+        semesterId: sem1Id,
+        status: EnrollmentStatus.ACTIVE,
+        enrolledAt: new Date(),
+        deletedAt: null,
+      },
+      {
+        id: 'enr-b',
+        studentId: stuBProfileId,
+        branchId: branchCsId,
+        academicYearId: year2026Id,
+        sectionId: secCsBId,
+        semesterId: sem1Id,
+        status: EnrollmentStatus.ACTIVE,
+        enrolledAt: new Date(),
+        deletedAt: null,
+      },
+    ];
+  });
+
+  it('enforces RBAC on user creation (College Admin cannot create Super/College Admin)', async () => {
+    const adminToken = await tokenFor(adminUserId);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'escalate@college.edu',
+        fullName: 'Escalated Admin',
+        password: 'Strong@Password1',
+        roles: [RoleCode.COLLEGE_ADMIN],
+      })
+      .expect(403);
+
+    const ok = await request(app.getHttpServer())
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        email: 'newfac@college.edu',
+        fullName: 'New Faculty',
+        password: 'Strong@Password1',
+        roles: [RoleCode.FACULTY],
+      })
+      .expect(201);
+
+    expect(ok.body.data.email).toBe('newfac@college.edu');
+  });
+
+  it('enforces Student self-service boundaries (contact edit allowed, academic fields rejected, foreign student 403)', async () => {
+    const stuAToken = await tokenFor(stuAUserId);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/students/me')
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .expect(200);
+
+    // Allowed: phone/avatarUrl only
+    const patchOk = await request(app.getHttpServer())
+      .patch('/api/v1/students/me')
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .send({ phone: '+91-9999988888' })
+      .expect(200);
+    expect(patchOk.body.data.phone).toBe('+91-9999988888');
+
+    // Rejected: non-whitelisted protected fields
+    await request(app.getHttpServer())
+      .patch('/api/v1/students/me')
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .send({ enrollmentNumber: 'HACKED001' })
+      .expect(400);
+
+    // Denied: accessing another student's profile (403)
+    await request(app.getHttpServer())
+      .get(`/api/v1/students/${stuBProfileId}`)
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .expect(403);
+  });
+
+  it('enforces Coordinator section isolation and HOD/Faculty cross-department & write restrictions', async () => {
+    const coordToken = await tokenFor(coordCsAUserId);
+    const hodToken = await tokenFor(hodCsUserId);
+    const facultyToken = await tokenFor(facultyCsUserId);
+
+    // Coordinator sees only Section A student in /coordinators/my-students
+    const myStudents = await request(app.getHttpServer())
+      .get('/api/v1/coordinators/my-students')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(200);
+    expect(myStudents.body.data).toHaveLength(1);
+    expect(myStudents.body.data[0].student.id).toBe(stuAProfileId);
+
+    // Coordinator denied access to Section B student and Section B filter
+    await request(app.getHttpServer())
+      .get(`/api/v1/students/${stuBProfileId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/students?sectionId=${secCsBId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    // HOD monitors own department stats (200), denied foreign department stats (403)
+    await request(app.getHttpServer())
+      .get(`/api/v1/departments/${deptCsId}/statistics`)
+      .set('Authorization', `Bearer ${hodToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/departments/${deptMechId}/statistics`)
+      .set('Authorization', `Bearer ${hodToken}`)
+      .expect(403);
+
+    // Faculty is strictly read-only
+    await request(app.getHttpServer())
+      .get(`/api/v1/students/${stuAProfileId}`)
+      .set('Authorization', `Bearer ${facultyToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .patch(`/api/v1/students/${stuAProfileId}`)
+      .set('Authorization', `Bearer ${facultyToken}`)
+      .send({ fullName: 'Tampered' })
+      .expect(403);
+  });
+
+  it('executes bulk student import dry-run preview and all-or-nothing transactional commit over HTTP', async () => {
+    const adminToken = await tokenFor(adminUserId);
+    const beforeCount = students.length;
+
+    const badCsv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      '2026CSE101,Valid Student,valid101@college.edu,2026,CSE,2026-2027,A,1',
+      '2026CSE001,Duplicate DB Enrollment,unique102@college.edu,2026,CSE,2026-2027,A,1',
+    ].join('\n');
+
+    const previewRes = await request(app.getHttpServer())
+      .post('/api/v1/students/bulk-import/preview')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from(badCsv, 'utf8'), 'bad.csv')
+      .expect(201);
+    expect(previewRes.body.data.canCommit).toBe(false);
+    expect(previewRes.body.data.errorCount).toBe(1);
+
+    // Commit with error aborts all-or-nothing (0 new students persisted)
+    await request(app.getHttpServer())
+      .post('/api/v1/students/bulk-import/commit')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from(badCsv, 'utf8'), 'bad.csv')
+      .expect(422);
+    expect(students).toHaveLength(beforeCount);
+
+    // Valid CSV commits all rows atomically
+    const goodCsv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      '2026CSE201,Bulk Student 1,bulk201@college.edu,2026,CSE,2026-2027,A,1',
+      '2026CSE202,Bulk Student 2,bulk202@college.edu,2026,CSE,2026-2027,B,1',
+    ].join('\n');
+
+    const commitRes = await request(app.getHttpServer())
+      .post('/api/v1/students/bulk-import/commit')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from(goodCsv, 'utf8'), 'good.csv')
+      .expect(201);
+
+    expect(commitRes.body.data.importedCount).toBe(2);
+    expect(students).toHaveLength(beforeCount + 2);
+  });
+});

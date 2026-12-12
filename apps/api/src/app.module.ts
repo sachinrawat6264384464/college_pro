@@ -4,13 +4,17 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnv } from './core/config/env.validation';
 import { PrismaModule } from './core/prisma/prisma.module';
+import { AcademicModule } from './modules/academic/academic.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
 import { RolesGuard } from './modules/authorization/guards/roles.guard';
+import { CoordinatorsModule } from './modules/coordinators/coordinators.module';
 import { HealthModule } from './modules/health/health.module';
 import { MailModule } from './modules/mail/mail.module';
+import { StudentsModule } from './modules/students/students.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -29,6 +33,10 @@ import { MailModule } from './modules/mail/mail.module';
     MailModule,
     AuthModule,
     AuthorizationModule,
+    UsersModule,
+    AcademicModule,
+    CoordinatorsModule,
+    StudentsModule,
     HealthModule,
   ],
   providers: [
