@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { Button } from '@/components/ui/button';
@@ -107,11 +107,12 @@ export function ResetPasswordForm() {
       </FormField>
 
       <Button type="submit" className="w-full" disabled={isSubmitting || mutation.isPending}>
-        {mutation.isPending ? 'Updating password...' : 'Reset password'}
+        <span>{mutation.isPending ? 'Updating password...' : 'Reset password'}</span>
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Button>
 
-      <div className="pt-1 text-center text-xs">
-        <Link href="/login" className="font-medium text-primary hover:underline">
+      <div className="pt-2 text-center text-[12.5px]">
+        <Link href="/login" className="font-bold text-[#111214] hover:underline">
           Back to sign in
         </Link>
       </div>

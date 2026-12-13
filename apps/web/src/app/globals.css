@@ -55,3 +55,189 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+@keyframes liquidWaveUndulate {
+  0%,
+  100% {
+    transform: translateX(0px) scaleY(1);
+  }
+  50% {
+    transform: translateX(-7px) scaleY(1.03);
+  }
+}
+
+@keyframes liquidWaveUndulateLeft {
+  0%,
+  100% {
+    transform: translateX(0px) scaleY(1);
+  }
+  50% {
+    transform: translateX(7px) scaleY(1.03);
+  }
+}
+
+@keyframes liquidSphereBob {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-7px) scale(1.02);
+  }
+}
+
+@keyframes liquidSphereFloatSlow {
+  0%,
+  100% {
+    transform: translate(0px, 0px);
+  }
+  50% {
+    transform: translate(4px, -6px);
+  }
+}
+
+@keyframes liquidDropletDrift {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(-18deg);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translate(-5px, -6px) rotate(-8deg);
+    opacity: 1;
+  }
+}
+
+@keyframes liquidEnterFromRight {
+  0% {
+    transform: translateX(22px);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes liquidEnterFromLeft {
+  0% {
+    transform: translateX(-22px);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translateX(0px);
+    opacity: 1;
+  }
+}
+
+@keyframes liquidSweepFull {
+  0% {
+    transform: scaleX(0.38);
+    opacity: 0.9;
+  }
+  45% {
+    transform: scaleX(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.38);
+    opacity: 0;
+  }
+}
+
+.animate-liquid-wave {
+  animation: liquidWaveUndulate 6s ease-in-out infinite;
+}
+
+.animate-liquid-wave-left {
+  animation: liquidWaveUndulateLeft 6s ease-in-out infinite;
+}
+
+.animate-liquid-sphere {
+  animation: liquidSphereBob 5.5s ease-in-out infinite;
+}
+
+.animate-liquid-sphere-slow {
+  animation: liquidSphereFloatSlow 7s ease-in-out infinite;
+}
+
+.animate-liquid-droplet {
+  animation: liquidDropletDrift 4.4s ease-in-out infinite;
+}
+
+.animate-liquid-enter-right {
+  animation: liquidEnterFromRight 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-liquid-enter-left {
+  animation: liquidEnterFromLeft 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-liquid-sweep {
+  animation: liquidSweepFull 0.52s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+
+.liquid-auth-form label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+  color: #4b5563;
+}
+
+.liquid-auth-form input:not([type='checkbox']):not([type='radio']) {
+  height: 44px;
+  border-radius: 12px;
+  border-color: #e5e7eb;
+  background-color: #f3f4f6;
+  padding-left: 14px;
+  padding-right: 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #111214;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.liquid-auth-form input:not([type='checkbox']):not([type='radio']):focus-visible {
+  background-color: #ffffff;
+  border-color: #16171a;
+  box-shadow: 0 0 0 3px rgba(183, 255, 0, 0.34);
+  outline: none;
+}
+
+.liquid-auth-form button[type='submit'] {
+  height: 44px;
+  border-radius: 12px;
+  background-color: #16171a;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition:
+    background-color 180ms ease,
+    transform 150ms ease;
+}
+
+.liquid-auth-form button[type='submit']:hover:not(:disabled) {
+  background-color: #27292e;
+}
+
+.liquid-auth-form button[type='submit']:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-liquid-wave,
+  .animate-liquid-wave-left,
+  .animate-liquid-sphere,
+  .animate-liquid-sphere-slow,
+  .animate-liquid-droplet,
+  .animate-liquid-enter-right,
+  .animate-liquid-enter-left,
+  .animate-liquid-sweep {
+    animation: none !important;
+  }
+}

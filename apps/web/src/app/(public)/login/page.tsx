@@ -6,8 +6,12 @@ import { LoginForm } from '@/features/auth/components/login-form';
 export default function LoginPage() {
   return (
     <AuthShell
-      title="Sign in to CampusCore"
-      description="Use your institutional account credentials to access department records, achievements, and reviews."
+      title="Sign in."
+      description="Let's get you started with your institutional workspace."
+      liquidSide="right"
+      heroTitle={'Hello,\nscholar.'}
+      heroSubtitle="Your campus achievements start here."
+      footer="College Management System • Enterprise Edition"
     >
       <Suspense fallback={<LoadingState rows={3} />}>
         <LoginForm />

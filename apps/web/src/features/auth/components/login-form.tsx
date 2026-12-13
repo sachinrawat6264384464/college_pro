@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { Button } from '@/components/ui/button';
@@ -16,7 +16,11 @@ import { getSafeRedirectPath } from '@/lib/redirect-utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
 
-export function LoginForm() {
+export function LoginForm({
+  onForgotPasswordClick,
+}: {
+  onForgotPasswordClick?: () => void;
+} = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const status = useAuthStore((state) => state.status);
@@ -158,14 +162,25 @@ export function LoginForm() {
         className="w-full"
         disabled={isSubmitting || loginMutation.isPending}
       >
-        {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
+        <span>{loginMutation.isPending ? 'Signing in...' : 'Sign in'}</span>
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Button>
 
-      <div className="flex items-center justify-between pt-1 text-xs">
-        <Link href="/forgot-password" className="font-medium text-primary hover:underline">
-          Forgot password?
-        </Link>
-        <Link href="/" className="text-muted-foreground hover:text-foreground hover:underline">
+      <div className="flex flex-col items-center gap-1 pt-2 text-center text-[12.5px]">
+        {onForgotPasswordClick ? (
+          <button
+            type="button"
+            onClick={onForgotPasswordClick}
+            className="font-bold text-[#111214] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Forgot password?
+          </button>
+        ) : (
+          <Link href="/forgot-password" className="font-bold text-[#111214] hover:underline">
+            Forgot password?
+          </Link>
+        )}
+        <Link href="/" className="text-[11.5px] text-[#6b7280] hover:text-[#111214] hover:underline">
           Portal home
         </Link>
       </div>

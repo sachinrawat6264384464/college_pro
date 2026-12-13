@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { Button } from '@/components/ui/button';
@@ -14,7 +14,11 @@ import {
 } from '@/features/auth/schemas';
 import { getFriendlyErrorMessage } from '@/lib/api-error';
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm({
+  onBackToSignInClick,
+}: {
+  onBackToSignInClick?: () => void;
+} = {}) {
   const mutation = useForgotPasswordMutation();
 
   const {
@@ -48,12 +52,22 @@ export function ForgotPasswordForm() {
           <p>{mutation.data.message}</p>
         </div>
         <div className="flex items-center justify-between text-xs">
-          <Link href="/reset-password" className="font-medium text-primary hover:underline">
+          <Link href="/reset-password" className="font-bold text-[#111214] hover:underline">
             Have a reset token? Reset password
           </Link>
-          <Link href="/login" className="text-muted-foreground hover:text-foreground hover:underline">
-            Back to sign in
-          </Link>
+          {onBackToSignInClick ? (
+            <button
+              type="button"
+              onClick={onBackToSignInClick}
+              className="text-[#6b7280] hover:text-[#111214] hover:underline"
+            >
+              Back to sign in
+            </button>
+          ) : (
+            <Link href="/login" className="text-[#6b7280] hover:text-[#111214] hover:underline">
+              Back to sign in
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -97,14 +111,28 @@ export function ForgotPasswordForm() {
       </FormField>
 
       <Button type="submit" className="w-full" disabled={isSubmitting || mutation.isPending}>
-        {mutation.isPending ? 'Sending instructions...' : 'Send reset instructions'}
+        <span>{mutation.isPending ? 'Sending instructions...' : 'Send reset instructions'}</span>
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
       </Button>
 
-      <div className="flex items-center justify-between pt-1 text-xs">
-        <Link href="/login" className="font-medium text-primary hover:underline">
-          Back to sign in
-        </Link>
-        <Link href="/reset-password" className="text-muted-foreground hover:text-foreground hover:underline">
+      <div className="flex flex-col items-center gap-1 pt-2 text-center text-[12.5px]">
+        {onBackToSignInClick ? (
+          <button
+            type="button"
+            onClick={onBackToSignInClick}
+            className="font-bold text-[#111214] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Back to sign in
+          </button>
+        ) : (
+          <Link href="/login" className="font-bold text-[#111214] hover:underline">
+            Back to sign in
+          </Link>
+        )}
+        <Link
+          href="/reset-password"
+          className="text-[11.5px] text-[#6b7280] hover:text-[#111214] hover:underline"
+        >
           Already have a token?
         </Link>
       </div>

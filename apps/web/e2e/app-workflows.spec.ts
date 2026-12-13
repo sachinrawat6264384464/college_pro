@@ -1036,4 +1036,26 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await expect(page.getByRole('option', { name: /Institution-wide/i })).toHaveCount(0);
     await expect(page.getByRole('option', { name: /ECE/i })).toHaveCount(0);
   });
+
+  test('renders liquid split portal on / and animates between Sign in and Reset access cleanly', async ({
+    page,
+  }) => {
+    await setupMockApi(page);
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Sign in.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Hello,\s*scholar\./i })).toBeVisible();
+
+    const desktopOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(desktopOverflow).toBe(false);
+
+    await page.getByRole('button', { name: 'Forgot password?' }).click();
+    await expect(page.getByRole('heading', { name: 'Reset access.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Welcome\s*back\./i })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back to sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in.' })).toBeVisible();
+  });
 });
