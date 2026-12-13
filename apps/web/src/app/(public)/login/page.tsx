@@ -12,7 +12,7 @@ export default function LoginPage() {
   const handleSignInSuccessSweep = () =>
     new Promise<void>((resolve) => {
       setSweepDirection('to-left');
-      setTimeout(resolve, 1080);
+      setTimeout(resolve, 1400);
     });
 
   return (

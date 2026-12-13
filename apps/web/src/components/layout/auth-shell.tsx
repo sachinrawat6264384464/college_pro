@@ -200,7 +200,7 @@ export function AuthShell({
       const { dir, mode } = activeSweepRef.current;
 
       if (dir && sweepStartRef.current !== null) {
-        const duration = mode === 'flood' ? 1050 : 1200;
+        const duration = mode === 'flood' ? 1450 : 1650;
         const rawProgress = Math.min(1, (now - sweepStartRef.current) / duration);
 
         if (mode === 'flood') {

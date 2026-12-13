@@ -37,17 +37,17 @@ export default function HomePage() {
     setSweepDirection(nextMode === 'forgot' ? 'to-left' : 'to-right');
     swapTimerRef.current = setTimeout(() => {
       setMode(nextMode);
-    }, 625);
+    }, 850);
     sweepTimerRef.current = setTimeout(() => {
       setSweepDirection(null);
-    }, 1220);
+    }, 1670);
   };
 
   const handleSignInSuccessSweep = () =>
     new Promise<void>((resolve) => {
       setSweepMode('flood');
       setSweepDirection('to-left');
-      setTimeout(resolve, 1080);
+      setTimeout(resolve, 1400);
     });
 
   if (status === 'authenticated' && user && sweepDirection !== 'to-left') {

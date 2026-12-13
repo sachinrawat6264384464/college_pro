@@ -60,7 +60,7 @@ export function LiquidDisperseReveal() {
       return;
     }
 
-    const duration = 1200;
+    const duration = 2300;
     const started = performance.now();
     let rafId = 0;
 

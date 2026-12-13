@@ -25,7 +25,7 @@ export function StatCard({ label, value, helper, icon, className }: StatCardProp
             {helper ? <p className="text-xs text-muted-foreground">{helper}</p> : null}
           </div>
           {icon ? (
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-secondary text-primary">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#b7ff00]/35 text-[#111214]">
               {icon}
             </div>
           ) : null}
