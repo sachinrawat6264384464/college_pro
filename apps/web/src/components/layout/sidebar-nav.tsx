@@ -143,7 +143,7 @@ export function MobileNavDrawer({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="left-0 top-0 h-screen w-72 max-w-[85vw] translate-x-0 translate-y-0 rounded-none border-r p-0">
+      <DialogContent className="left-0 top-0 h-screen max-h-none w-72 max-w-[85vw] translate-x-0 translate-y-0 rounded-none border-r p-0">
         <DialogHeader className="sr-only">
           <DialogTitle>Navigation Menu</DialogTitle>
           <DialogDescription>Navigate across authorized college modules</DialogDescription>
