@@ -3,6 +3,7 @@ import {
   Injectable,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { EnrollmentStatus, RoleCode, StudentStatus } from '@cms/shared';
 import type { AuthenticatedUser } from '../../core/auth/auth-context.interface';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -298,6 +299,8 @@ export class BulkImportService {
         const passwordHash = sharedHash ?? (await hashPassword(generateOpaqueToken(18)));
         const rawResetToken = options.sendPasswordResetEmails ? generateOpaqueToken(32) : null;
         return {
+          userId: randomUUID(),
+          profileId: randomUUID(),
           row,
           passwordHash,
           rawResetToken,
@@ -308,89 +311,93 @@ export class BulkImportService {
 
     const resetExpiry = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
-    const importedCount = await this.prisma.$transaction(async (tx) => {
-      for (const item of preparedRows) {
-        const user = await tx.user.create({
-          data: {
+    const importedCount = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.user.createMany({
+          data: preparedRows.map((item) => ({
+            id: item.userId,
             institutionId: actor.institutionId,
             email: item.row.email,
             passwordHash: item.passwordHash,
             fullName: item.row.fullName,
             phone: item.row.phone,
             isActive: true,
-          },
+          })),
         });
 
-        await tx.userRole.create({
-          data: {
-            userId: user.id,
+        await tx.userRole.createMany({
+          data: preparedRows.map((item) => ({
+            userId: item.userId,
             roleId: studentRole.id,
             assignedBy: actor.userId,
-          },
+          })),
         });
 
-        const profile = await tx.studentProfile.create({
-          data: {
+        await tx.studentProfile.createMany({
+          data: preparedRows.map((item) => ({
+            id: item.profileId,
             institutionId: actor.institutionId,
-            userId: user.id,
+            userId: item.userId,
             enrollmentNumber: item.row.enrollmentNumber,
             rollNumber: item.row.rollNumber,
             admissionYear: item.row.admissionYear,
             guardianName: item.row.guardianName,
             guardianPhone: item.row.guardianPhone,
             status: StudentStatus.ACTIVE,
-          },
+          })),
         });
 
-        await tx.studentEnrollment.create({
-          data: {
-            studentId: profile.id,
+        await tx.studentEnrollment.createMany({
+          data: preparedRows.map((item) => ({
+            studentId: item.profileId,
             branchId: item.row.branchId,
             academicYearId: item.row.academicYearId,
             sectionId: item.row.sectionId,
             semesterId: item.row.semesterId,
             status: EnrollmentStatus.ACTIVE,
-          },
+          })),
         });
 
-        await tx.studentStatusHistory.create({
-          data: {
-            studentId: profile.id,
+        await tx.studentStatusHistory.createMany({
+          data: preparedRows.map((item) => ({
+            studentId: item.profileId,
             previousStatus: null,
             newStatus: StudentStatus.ACTIVE,
             reason: `Bulk imported from ${filename}`,
             changedBy: actor.userId,
-          },
+          })),
         });
 
-        if (item.resetTokenHash) {
-          await tx.passwordResetToken.create({
-            data: {
-              userId: user.id,
-              tokenHash: item.resetTokenHash,
-              expiresAt: resetExpiry,
-            },
-          });
+        const resetTokens = preparedRows
+          .filter((item) => item.resetTokenHash !== null)
+          .map((item) => ({
+            userId: item.userId,
+            tokenHash: item.resetTokenHash as string,
+            expiresAt: resetExpiry,
+          }));
+        if (resetTokens.length > 0) {
+          await tx.passwordResetToken.createMany({ data: resetTokens });
         }
-      }
 
-      await this.auditService.record(
-        {
-          institutionId: actor.institutionId,
-          actorId: actor.userId,
-          action: 'STUDENTS_BULK_IMPORTED',
-          entityType: 'StudentProfile',
-          afterState: {
-            filename,
-            importedCount: preparedRows.length,
+        await this.auditService.record(
+          {
+            institutionId: actor.institutionId,
+            actorId: actor.userId,
+            action: 'STUDENTS_BULK_IMPORTED',
+            entityType: 'StudentProfile',
+            afterState: {
+              filename,
+              importedCount: preparedRows.length,
+            },
+            ...meta,
           },
-          ...meta,
-        },
-        tx,
-      );
+          tx,
+        );
 
-      return preparedRows.length;
-    });
+        return preparedRows.length;
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
 
     if (options.sendPasswordResetEmails) {
       await Promise.all(

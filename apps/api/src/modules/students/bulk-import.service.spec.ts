@@ -12,13 +12,13 @@ describe('BulkImportService', () => {
     academicYear: { findMany: jest.fn() },
     section: { findMany: jest.fn() },
     semester: { findMany: jest.fn() },
-    user: { findMany: jest.fn(), create: jest.fn() },
-    studentProfile: { findMany: jest.fn(), create: jest.fn() },
+    user: { findMany: jest.fn(), createMany: jest.fn() },
+    studentProfile: { findMany: jest.fn(), createMany: jest.fn() },
     role: { findUnique: jest.fn() },
-    userRole: { create: jest.fn() },
-    studentEnrollment: { create: jest.fn() },
-    studentStatusHistory: { create: jest.fn() },
-    passwordResetToken: { create: jest.fn() },
+    userRole: { createMany: jest.fn() },
+    studentEnrollment: { createMany: jest.fn() },
+    studentStatusHistory: { createMany: jest.fn() },
+    passwordResetToken: { createMany: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -86,7 +86,7 @@ describe('BulkImportService', () => {
     ).rejects.toThrow(UnprocessableEntityException);
 
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();
-    expect(mockPrisma.user.create).not.toHaveBeenCalled();
+    expect(mockPrisma.user.createMany).not.toHaveBeenCalled();
   });
 
   it('commits all valid rows atomically inside one transaction when errorCount is zero', async () => {
@@ -96,12 +96,11 @@ describe('BulkImportService', () => {
       '2026CSE011,Riya Sharma,riya11@college.edu,2026,CSE,2026-2027,A,1',
     ].join('\n');
 
-    mockPrisma.user.create
-      .mockResolvedValueOnce({ id: 'u-10' })
-      .mockResolvedValueOnce({ id: 'u-11' });
-    mockPrisma.studentProfile.create
-      .mockResolvedValueOnce({ id: 'sp-10' })
-      .mockResolvedValueOnce({ id: 'sp-11' });
+    mockPrisma.user.createMany.mockResolvedValue({ count: 2 });
+    mockPrisma.userRole.createMany.mockResolvedValue({ count: 2 });
+    mockPrisma.studentProfile.createMany.mockResolvedValue({ count: 2 });
+    mockPrisma.studentEnrollment.createMany.mockResolvedValue({ count: 2 });
+    mockPrisma.studentStatusHistory.createMany.mockResolvedValue({ count: 2 });
 
     const result = await service.commit(
       admin,
@@ -113,8 +112,8 @@ describe('BulkImportService', () => {
 
     expect(result.importedCount).toBe(2);
     expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(mockPrisma.user.create).toHaveBeenCalledTimes(2);
-    expect(mockPrisma.studentEnrollment.create).toHaveBeenCalledTimes(2);
+    expect(mockPrisma.user.createMany).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.studentEnrollment.createMany).toHaveBeenCalledTimes(1);
     expect(mockAudit.record).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'STUDENTS_BULK_IMPORTED',

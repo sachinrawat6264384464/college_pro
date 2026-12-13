@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 3: Backend Foundation** — Step 5 (`Core Management`: `UsersModule`, `AcademicModule`, `CoordinatorsModule`, `StudentsModule`, `BulkImportService`) Completed (Awaiting Approval Gate before Phase 4 `Achievement Management`)
+- **Phase 3 (Neon PostgreSQL Integration Verification)** — Completed & Verified (Awaiting Approval Gate before Phase 4 `Achievement Management`)
 
 ## Completed Phases & Modules
 
@@ -13,10 +13,11 @@
 | **Phase 3 — Step 2** | **MailModule** (`MailService`, `ConsoleMailTransport`, `SmtpMailTransport`, HTML-escaped templates) | **Completed (Approved)** | Approved by user. |
 | **Phase 3 — Step 3** | **AuthModule** (`AuthService`, `AuthController`, `JwtStrategy`, global `JwtAuthGuard`, Argon2id, rotating HTTP-only cookies) | **Completed (Approved)** | Approved by user. |
 | **Phase 3 — Step 4** | **AuthorizationModule** (`RolesGuard`, `ScopeGuard`, `ScopeResolverService`, `ROLE_PERMISSIONS_MAP`) | **Completed (Approved)** | Approved by user. |
-| **Phase 3 — Step 5** | **Core Management** (`UsersModule`, `AcademicModule`, `CoordinatorsModule`, `StudentsModule`, `BulkImportService`, initial Prisma migration SQL) | **Completed (In Approval Gate)** | `typecheck`, `lint`, Jest unit (14 suites / 53 tests), Jest E2E (5 suites / 23 tests), and `nest build` passed. |
-| **Phase 4** | **Main Business Modules (Achievements, Certificates, Approval Workflow, Notifications)** | **Pending Approval** | Blocked on Phase 3 Step 5 approval gate. |
+| **Phase 3 — Step 5** | **Core Management** (`UsersModule`, `AcademicModule`, `CoordinatorsModule`, `StudentsModule`, `BulkImportService`, `0001_init` migration) | **Completed (Provisionally Approved)** | Unit (53/53), E2E (23/23), and workspace builds passing. |
+| **Phase 3 — Neon Verification** | **Neon PostgreSQL Live Integration** (`0001_init` deployed, 7 roles seeded, zero drift, transaction optimizations, live DB integration suite) | **Completed (In Approval Gate)** | `prisma migrate deploy`, `db:seed` (7 roles), `prisma migrate diff` (`No difference detected`), `test:db` (7/7 live Neon tests), and compiled API live boot (`/api/v1/health` 200, `/api/docs-json` 200) verified. |
+| **Phase 4** | **Main Business Modules (Achievements, Certificates, Approval Workflow, Notifications)** | **Pending Approval** | Waiting approval before starting Phase 4. |
 
-## Pending Environment Setup & Neon Database Dependencies
-- **Neon PostgreSQL (Confirmed Database):** Continuing strictly with **Neon PostgreSQL** (`DATABASE_URL` pooled + `DIRECT_URL` direct).
-- Initial migration SQL has been generated offline at `apps/api/prisma/migrations/0001_init/migration.sql` (1,045 lines).
-- Live `prisma migrate deploy` and `pnpm db:seed` remain pending until Neon `DATABASE_URL` and `DIRECT_URL` credentials are configured in `apps/api/.env`.
+## Neon PostgreSQL Integration Notes
+- `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.
+- Real Neon testing caught a 5s interactive transaction timeout over remote TLS/PgBouncer (`StudentsService.create`), resolved by increasing `PrismaService` interactive transaction defaults (`maxWait: 10000, timeout: 20000`), collapsing student onboarding to nested writes, hashing Argon2id outside `AuthService.login` transaction, and switching `BulkImportService.commit` to `createMany` bulk inserts.
+- Fixed `apps/api/package.json` `start` and `start:prod` entry path to `node dist/src/main`.

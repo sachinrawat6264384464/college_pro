@@ -1,0 +1,537 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  INestApplication,
+  NotFoundException,
+  UnprocessableEntityException,
+  ValidationPipe,
+  VersioningType,
+} from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { EnrollmentStatus, RoleCode, SemesterStatus, StudentStatus } from '@cms/shared';
+import { AppModule } from '../src/app.module';
+import type { AuthenticatedUser } from '../src/core/auth/auth-context.interface';
+import { GlobalExceptionFilter } from '../src/core/filters/http-exception.filter';
+import { ResponseInterceptor } from '../src/core/interceptors/response.interceptor';
+import { PrismaService } from '../src/core/prisma/prisma.service';
+import { AcademicService } from '../src/modules/academic/academic.service';
+import { hashPassword } from '../src/modules/auth/utils/auth-crypto.util';
+import { ScopeResolverService } from '../src/modules/authorization/scope-resolver.service';
+import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
+import { BulkImportService } from '../src/modules/students/bulk-import.service';
+import { StudentsService } from '../src/modules/students/students.service';
+import { UsersService } from '../src/modules/users/users.service';
+
+describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
+  let app!: INestApplication;
+  let prisma!: PrismaService;
+  let usersService!: UsersService;
+  let academicService!: AcademicService;
+  let coordinatorsService!: CoordinatorsService;
+  let studentsService!: StudentsService;
+  let bulkImportService!: BulkImportService;
+  let scopeResolver!: ScopeResolverService;
+
+  const runSuffix = randomUUID().slice(0, 8).toUpperCase();
+  let institutionId = '';
+  let superActor!: AuthenticatedUser;
+  let adminActor!: AuthenticatedUser;
+
+  // Shared entities across ordered integration checks
+  let hodUserId = '';
+  let coordUserId = '';
+  let coordEmail = '';
+  let deptCsId = '';
+  let branchId = '';
+  let academicYearId = '';
+  let academicYearLabel = '';
+  let branchCode = '';
+  let sectionAId = '';
+  let sectionBId = '';
+  let sem1Id = '';
+  let sem2Id = '';
+  let studentAId = '';
+  let studentAEmail = '';
+  let studentBId = '';
+
+  async function cleanupTestInstitutions(): Promise<void> {
+    if (!prisma) return;
+    const testInsts = await prisma.institution.findMany({
+      where: { code: { startsWith: 'TEST_' } },
+      select: { id: true },
+    });
+    const testInstIds = testInsts.map((i) => i.id);
+    if (testInstIds.length === 0) return;
+
+    // Wave 1: independent leaf logs, auth tokens, enrollments & coordinator assignments
+    await Promise.all([
+      prisma.auditLog.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.securityEvent.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.loginHistory.deleteMany({ where: { user: { institutionId: { in: testInstIds } } } }),
+      prisma.userSession.deleteMany({ where: { user: { institutionId: { in: testInstIds } } } }),
+      prisma.passwordResetToken.deleteMany({
+        where: { user: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.studentStatusHistory.deleteMany({
+        where: { student: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.studentEnrollment.deleteMany({
+        where: { student: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.coordinatorAssignment.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+    ]);
+
+    // Wave 2: profiles, semesters, sections (now safe after assignments & enrollments deleted)
+    await Promise.all([
+      prisma.studentProfile.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.facultyProfile.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.semester.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.section.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+    ]);
+
+    // Wave 3: academic years & branches
+    await Promise.all([
+      prisma.academicYear.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.branch.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+    ]);
+
+    // Wave 4: programs -> departments -> campuses & user roles
+    await prisma.program.deleteMany({ where: { institutionId: { in: testInstIds } } });
+    await prisma.department.deleteMany({ where: { institutionId: { in: testInstIds } } });
+    await Promise.all([
+      prisma.campus.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.userRole.deleteMany({ where: { user: { institutionId: { in: testInstIds } } } }),
+    ]);
+
+    // Wave 5: users -> institutions
+    await prisma.user.deleteMany({ where: { institutionId: { in: testInstIds } } });
+    await prisma.institution.deleteMany({ where: { id: { in: testInstIds } } });
+  }
+
+  beforeAll(async () => {
+    const moduleFixture: TestingModule = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+
+    app = moduleFixture.createNestApplication();
+    app.use(cookieParser());
+    app.setGlobalPrefix('api');
+    app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
+    );
+    app.useGlobalFilters(new GlobalExceptionFilter());
+    app.useGlobalInterceptors(new ResponseInterceptor());
+    await app.init();
+
+    prisma = app.get(PrismaService);
+    usersService = app.get(UsersService);
+    academicService = app.get(AcademicService);
+    coordinatorsService = app.get(CoordinatorsService);
+    studentsService = app.get(StudentsService);
+    bulkImportService = app.get(BulkImportService);
+    scopeResolver = app.get(ScopeResolverService);
+
+    await cleanupTestInstitutions();
+
+    const inst = await prisma.institution.create({
+      data: {
+        code: `TEST_${runSuffix}`,
+        name: `Test College ${runSuffix}`,
+      },
+    });
+    institutionId = inst.id;
+
+    const superRole = await prisma.role.findUniqueOrThrow({
+      where: { code: RoleCode.SUPER_ADMIN },
+    });
+    const superHash = await hashPassword('SuperAdmin@2026!');
+    const superUser = await prisma.user.create({
+      data: {
+        institutionId,
+        email: `super.${runSuffix.toLowerCase()}@testcollege.edu`,
+        passwordHash: superHash,
+        fullName: 'Test Super Admin',
+        isActive: true,
+      },
+    });
+    await prisma.userRole.create({
+      data: { userId: superUser.id, roleId: superRole.id },
+    });
+
+    superActor = {
+      userId: superUser.id,
+      institutionId,
+      email: superUser.email,
+      roles: [RoleCode.SUPER_ADMIN],
+    };
+  }, 60000);
+
+  afterAll(async () => {
+    try {
+      await cleanupTestInstitutions();
+    } finally {
+      await app?.close();
+    }
+  }, 60000);
+
+  it('1. verifies all 7 seeded system roles exist in Neon PostgreSQL', async () => {
+    const roles = await prisma.role.findMany({ orderBy: { code: 'asc' } });
+    expect(roles).toHaveLength(7);
+    expect(roles.map((r) => r.code).sort()).toEqual(Object.values(RoleCode).sort());
+  });
+
+  it('2. creates and updates users with Argon2id, role checks, and audit logs', async () => {
+    const adminUser = await usersService.create(
+      superActor,
+      {
+        email: `admin.${runSuffix.toLowerCase()}@testcollege.edu`,
+        fullName: 'College Admin One',
+        password: 'CollegeAdmin@2026!',
+        roles: [RoleCode.COLLEGE_ADMIN],
+      },
+      {},
+    );
+    adminActor = {
+      userId: adminUser.id,
+      institutionId,
+      email: adminUser.email,
+      roles: [RoleCode.COLLEGE_ADMIN],
+    };
+
+    const updatedAdmin = await usersService.update(
+      superActor,
+      adminUser.id,
+      { phone: '+91-9876500001' },
+      {},
+    );
+    expect(updatedAdmin.phone).toBe('+91-9876500001');
+
+    const [hodUser, coordUser] = await Promise.all([
+      usersService.create(
+        adminActor,
+        {
+          email: `hod.${runSuffix.toLowerCase()}@testcollege.edu`,
+          fullName: 'Dr. HOD CS',
+          password: 'HodPass@2026!',
+          roles: [RoleCode.HOD],
+        },
+        {},
+      ),
+      usersService.create(
+        adminActor,
+        {
+          email: `coord.${runSuffix.toLowerCase()}@testcollege.edu`,
+          fullName: 'Coordinator Sec A',
+          password: 'CoordPass@2026!',
+          roles: [RoleCode.DEPARTMENT_COORDINATOR],
+        },
+        {},
+      ),
+    ]);
+
+    hodUserId = hodUser.id;
+    coordUserId = coordUser.id;
+    coordEmail = coordUser.email;
+  });
+
+  it('3. creates department and full academic structure in Neon PostgreSQL', async () => {
+    const campus = await academicService.createCampus(
+      superActor,
+      { code: `MAIN_${runSuffix}`, name: 'Main Campus' },
+      {},
+    );
+    const deptCs = await academicService.createDepartment(
+      adminActor,
+      { campusId: campus.id, code: `CSE_${runSuffix}`, name: 'Computer Science', hodUserId },
+      {},
+    );
+    deptCsId = deptCs.id;
+
+    const prog = await academicService.createProgram(
+      adminActor,
+      { departmentId: deptCs.id, code: `BTECH_${runSuffix}`, name: 'B.Tech CSE', durationYears: 4 },
+      {},
+    );
+    const branch = await academicService.createBranch(
+      adminActor,
+      { programId: prog.id, code: `CSE_${runSuffix}`, name: 'CSE Core' },
+      {},
+    );
+    branchId = branch.id;
+    branchCode = branch.code;
+
+    const academicYear = await academicService.createAcademicYear(
+      adminActor,
+      {
+        label: `2026-2027-${runSuffix}`,
+        startDate: '2026-07-01',
+        endDate: '2027-06-30',
+        isCurrent: true,
+      },
+      {},
+    );
+    academicYearId = academicYear.id;
+    academicYearLabel = academicYear.label;
+
+    const [sectionA, sectionB, sem1, sem2] = await Promise.all([
+      academicService.createSection(
+        adminActor,
+        { branchId, academicYearId, name: 'A', capacity: 60 },
+        {},
+      ),
+      academicService.createSection(
+        adminActor,
+        { branchId, academicYearId, name: 'B', capacity: 60 },
+        {},
+      ),
+      academicService.createSemester(
+        adminActor,
+        {
+          academicYearId,
+          number: 1,
+          name: 'Semester 1',
+          startDate: '2026-07-01',
+          endDate: '2026-12-20',
+          submissionDeadline: '2026-12-10T23:59:59.000Z',
+          allowLateSubmissions: true,
+          lateSubmissionUntil: '2026-12-15T23:59:59.000Z',
+          status: SemesterStatus.ACTIVE,
+        },
+        {},
+      ),
+      academicService.createSemester(
+        adminActor,
+        {
+          academicYearId,
+          number: 2,
+          name: 'Semester 2',
+          startDate: '2027-01-05',
+          endDate: '2027-05-30',
+          allowLateSubmissions: false,
+          status: SemesterStatus.UPCOMING,
+        },
+        {},
+      ),
+    ]);
+
+    sectionAId = sectionA.id;
+    sectionBId = sectionB.id;
+    sem1Id = sem1.id;
+    sem2Id = sem2.id;
+  });
+
+  it('4. enforces student enrollment constraints, academic progression history, and duplicate rejection', async () => {
+    studentAEmail = `stua.${runSuffix.toLowerCase()}@testcollege.edu`;
+    const studentA = await studentsService.create(
+      adminActor,
+      {
+        email: studentAEmail,
+        fullName: 'Student Alpha',
+        password: 'StudentPass@2026!',
+        enrollmentNumber: `ENR_${runSuffix}_001`,
+        admissionYear: 2026,
+        branchId,
+        academicYearId,
+        sectionId: sectionAId,
+        semesterId: sem1Id,
+      },
+      {},
+    );
+    studentAId = studentA.id;
+
+    const studentB = await studentsService.create(
+      adminActor,
+      {
+        email: `stub.${runSuffix.toLowerCase()}@testcollege.edu`,
+        fullName: 'Student Beta',
+        password: 'StudentPass@2026!',
+        enrollmentNumber: `ENR_${runSuffix}_002`,
+        admissionYear: 2026,
+        branchId,
+        academicYearId,
+        sectionId: sectionBId,
+        semesterId: sem1Id,
+      },
+      {},
+    );
+    studentBId = studentB.id;
+
+    await expect(
+      studentsService.create(
+        adminActor,
+        {
+          email: `stuc.${runSuffix.toLowerCase()}@testcollege.edu`,
+          fullName: 'Duplicate Enrollment',
+          password: 'StudentPass@2026!',
+          enrollmentNumber: `ENR_${runSuffix}_001`,
+          admissionYear: 2026,
+          branchId,
+          academicYearId,
+          sectionId: sectionAId,
+          semesterId: sem1Id,
+        },
+        {},
+      ),
+    ).rejects.toThrow(ConflictException);
+
+    await studentsService.promoteEnrollment(
+      adminActor,
+      studentAId,
+      {
+        branchId,
+        academicYearId,
+        sectionId: sectionAId,
+        semesterId: sem2Id,
+        previousEnrollmentOutcome: EnrollmentStatus.PROMOTED,
+      },
+      {},
+    );
+
+    const hydratedA = await studentsService.findById(institutionId, studentAId);
+    expect(hydratedA.enrollments).toHaveLength(2);
+    expect(hydratedA.enrollments.some((e) => e.status === EnrollmentStatus.PROMOTED)).toBe(true);
+    expect(hydratedA.enrollments.some((e) => e.status === EnrollmentStatus.ACTIVE)).toBe(true);
+  });
+
+  it('5. enforces coordinator assignment isolation and live department stats against Neon', async () => {
+    await coordinatorsService.createAssignment(
+      adminActor,
+      {
+        coordinatorUserId: coordUserId,
+        departmentId: deptCsId,
+        branchId,
+        academicYearId,
+        sectionId: sectionAId,
+      },
+      {},
+    );
+
+    const coordActor: AuthenticatedUser = {
+      userId: coordUserId,
+      institutionId,
+      email: coordEmail,
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    };
+    const coordScope = await scopeResolver.resolveForUser(coordActor);
+
+    await expect(
+      scopeResolver.verifyTargetAccess(coordScope, { studentId: studentAId }, {}, 'READ'),
+    ).resolves.toBeUndefined();
+    await expect(
+      scopeResolver.verifyTargetAccess(coordScope, { studentId: studentBId }, {}, 'READ'),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      scopeResolver.verifyTargetAccess(coordScope, { sectionId: sectionBId }, {}, 'READ'),
+    ).rejects.toThrow(ForbiddenException);
+
+    const assignedList = await coordinatorsService.getMyAssignedStudents(coordScope, {
+      page: 1,
+      limit: 20,
+      sortOrder: 'desc' as never,
+    });
+    expect(assignedList.items.map((item) => item.student.id)).toEqual([studentAId]);
+
+    const deptStats = await academicService.getDepartmentStatistics(institutionId, deptCsId);
+    expect(deptStats.metrics.programsCount).toBe(1);
+    expect(deptStats.metrics.activeCoordinatorsCount).toBe(1);
+    expect(deptStats.metrics.activeEnrollmentsCount).toBe(2);
+
+    const closedSem = await academicService.closeSemester(adminActor, sem1Id, {});
+    expect(closedSem.status).toBe(SemesterStatus.CLOSED);
+  });
+
+  it('6. verifies bulk import atomic transaction & rollback and Prisma rollback on error', async () => {
+    const invalidCsv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      `BULK_${runSuffix}_1,Bulk Valid,bulk1.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,2`,
+      `ENR_${runSuffix}_001,Duplicate DB,bulk2.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,2`,
+    ].join('\n');
+
+    await expect(
+      bulkImportService.commit(adminActor, Buffer.from(invalidCsv, 'utf8'), 'bad.csv', {}, {}),
+    ).rejects.toThrow(UnprocessableEntityException);
+
+    const abortedRow = await prisma.studentProfile.findFirst({
+      where: { institutionId, enrollmentNumber: `BULK_${runSuffix}_1` },
+    });
+    expect(abortedRow).toBeNull();
+
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await tx.campus.create({
+          data: { institutionId, code: `RB_${runSuffix}`, name: 'Rollback Campus' },
+        });
+        throw new Error('Intentional rollback test');
+      }),
+    ).rejects.toThrow('Intentional rollback test');
+
+    const rolledBackCampus = await prisma.campus.findFirst({
+      where: { institutionId, code: `RB_${runSuffix}` },
+    });
+    expect(rolledBackCampus).toBeNull();
+
+    const validCsv = [
+      'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
+      `BULK_${runSuffix}_1,Bulk One,bulk1.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,2`,
+      `BULK_${runSuffix}_2,Bulk Two,bulk2.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},B,2`,
+    ].join('\n');
+
+    const bulkCommit = await bulkImportService.commit(
+      adminActor,
+      Buffer.from(validCsv, 'utf8'),
+      'good.csv',
+      { defaultPassword: 'BulkInit@2026!' },
+      {},
+    );
+    expect(bulkCommit.importedCount).toBe(2);
+  });
+
+  it('7. verifies soft-delete behavior, status history, audit logs, and live HTTP login/query on Neon', async () => {
+    await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+
+    const loginRes = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: studentAEmail,
+        password: 'StudentPass@2026!',
+        institutionCode: `TEST_${runSuffix}`,
+      })
+      .expect(200);
+
+    const stuToken = loginRes.body.data.accessToken as string;
+    const meRes = await request(app.getHttpServer())
+      .get('/api/v1/students/me')
+      .set('Authorization', `Bearer ${stuToken}`)
+      .expect(200);
+    expect(meRes.body.data.enrollmentNumber).toBe(`ENR_${runSuffix}_001`);
+
+    const updatedStatus = await studentsService.updateStatus(
+      adminActor,
+      studentBId,
+      { status: StudentStatus.GRADUATED, reason: 'Completed program' },
+      {},
+    );
+    expect(updatedStatus.status).toBe(StudentStatus.GRADUATED);
+    expect(updatedStatus.graduatedAt).toBeTruthy();
+
+    await studentsService.archiveStudent(adminActor, studentBId, {});
+    await expect(studentsService.findById(institutionId, studentBId)).rejects.toThrow(
+      NotFoundException,
+    );
+
+    const archivedInDb = await prisma.studentProfile.findUniqueOrThrow({
+      where: { id: studentBId },
+      include: { statusHistory: true },
+    });
+    expect(archivedInDb.deletedAt).toBeTruthy();
+    expect(archivedInDb.status).toBe(StudentStatus.ARCHIVED);
+    expect(archivedInDb.statusHistory.length).toBeGreaterThanOrEqual(3);
+
+    const auditCount = await prisma.auditLog.count({ where: { institutionId } });
+    expect(auditCount).toBeGreaterThanOrEqual(10);
+  });
+});

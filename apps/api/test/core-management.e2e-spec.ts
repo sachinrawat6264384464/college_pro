@@ -282,6 +282,26 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
         users.push(row);
         return row;
       }),
+      createMany: jest.fn(async ({ data }: { data: Array<Partial<UserRow> & { id: string; institutionId: string; email: string; passwordHash: string; fullName: string }> }) => {
+        for (const item of data) {
+          users.push({
+            id: item.id,
+            institutionId: item.institutionId,
+            email: item.email,
+            passwordHash: item.passwordHash,
+            fullName: item.fullName,
+            phone: item.phone ?? null,
+            avatarUrl: null,
+            isActive: item.isActive ?? true,
+            lastLoginAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            deletedAt: null,
+            roles: [],
+          });
+        }
+        return { count: data.length };
+      }),
       update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<UserRow> }) => {
         const found = users.find((u) => u.id === where.id);
         if (found) {
@@ -426,6 +446,17 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
         enrollments.push(row);
         return row;
       }),
+      createMany: jest.fn(async ({ data }: { data: Array<Omit<EnrollmentRow, 'id' | 'enrolledAt' | 'deletedAt'>> }) => {
+        for (const item of data) {
+          enrollments.push({
+            id: randomUUID(),
+            ...item,
+            enrolledAt: new Date(),
+            deletedAt: null,
+          });
+        }
+        return { count: data.length };
+      }),
     },
     studentProfile: {
       findMany: jest.fn(async ({ where }: { where: { enrollments?: { some: Record<string, unknown> } } }) => {
@@ -471,9 +502,20 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
         students.push(row);
         return row;
       }),
+      createMany: jest.fn(async ({ data }: { data: Array<Omit<StudentProfileRow, 'deletedAt' | 'createdAt'>> }) => {
+        for (const item of data) {
+          students.push({
+            ...item,
+            deletedAt: null,
+            createdAt: new Date(),
+          });
+        }
+        return { count: data.length };
+      }),
     },
     studentStatusHistory: {
       create: jest.fn().mockResolvedValue({ id: 'ssh-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     auditLog: {
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {

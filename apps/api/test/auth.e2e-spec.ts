@@ -100,6 +100,7 @@ describe('AuthModule (e2e)', () => {
           data,
         }: {
           data: {
+            id?: string;
             userId: string;
             refreshTokenHash: string;
             ipAddress: string | null;
@@ -109,7 +110,7 @@ describe('AuthModule (e2e)', () => {
         }) => {
           const now = new Date();
           const created: InMemorySession = {
-            id: randomUUID(),
+            id: data.id ?? randomUUID(),
             userId: data.userId,
             refreshTokenHash: data.refreshTokenHash,
             ipAddress: data.ipAddress,

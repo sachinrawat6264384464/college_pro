@@ -263,8 +263,8 @@ export class StudentsService {
 
     const passwordHash = await hashPassword(dto.password);
 
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
+    const profileId = await this.prisma.$transaction(async (tx) => {
+      const createdUser = await tx.user.create({
         data: {
           institutionId: actor.institutionId,
           email: normalizedEmail,
@@ -272,53 +272,52 @@ export class StudentsService {
           fullName: dto.fullName.trim(),
           phone: dto.phone?.trim() ?? null,
           isActive: true,
+          userRoles: {
+            create: {
+              roleId: studentRole.id,
+              assignedBy: actor.userId,
+            },
+          },
+          studentProfile: {
+            create: {
+              institutionId: actor.institutionId,
+              enrollmentNumber,
+              rollNumber: dto.rollNumber?.trim() ?? null,
+              admissionYear: dto.admissionYear,
+              dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
+              gender: dto.gender?.trim() ?? null,
+              guardianName: dto.guardianName?.trim() ?? null,
+              guardianPhone: dto.guardianPhone?.trim() ?? null,
+              address: dto.address?.trim() ?? null,
+              status: StudentStatus.ACTIVE,
+              enrollments: {
+                create: {
+                  branchId: dto.branchId,
+                  academicYearId: dto.academicYearId,
+                  sectionId: dto.sectionId,
+                  semesterId: dto.semesterId,
+                  status: EnrollmentStatus.ACTIVE,
+                },
+              },
+              statusHistory: {
+                create: {
+                  previousStatus: null,
+                  newStatus: StudentStatus.ACTIVE,
+                  reason: 'Initial student onboarding',
+                  changedBy: actor.userId,
+                },
+              },
+            },
+          },
+        },
+        select: {
+          studentProfile: {
+            select: { id: true },
+          },
         },
       });
 
-      await tx.userRole.create({
-        data: {
-          userId: user.id,
-          roleId: studentRole.id,
-          assignedBy: actor.userId,
-        },
-      });
-
-      const profile = await tx.studentProfile.create({
-        data: {
-          institutionId: actor.institutionId,
-          userId: user.id,
-          enrollmentNumber,
-          rollNumber: dto.rollNumber?.trim() ?? null,
-          admissionYear: dto.admissionYear,
-          dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
-          gender: dto.gender?.trim() ?? null,
-          guardianName: dto.guardianName?.trim() ?? null,
-          guardianPhone: dto.guardianPhone?.trim() ?? null,
-          address: dto.address?.trim() ?? null,
-          status: StudentStatus.ACTIVE,
-        },
-      });
-
-      await tx.studentEnrollment.create({
-        data: {
-          studentId: profile.id,
-          branchId: dto.branchId,
-          academicYearId: dto.academicYearId,
-          sectionId: dto.sectionId,
-          semesterId: dto.semesterId,
-          status: EnrollmentStatus.ACTIVE,
-        },
-      });
-
-      await tx.studentStatusHistory.create({
-        data: {
-          studentId: profile.id,
-          previousStatus: null,
-          newStatus: StudentStatus.ACTIVE,
-          reason: 'Initial student onboarding',
-          changedBy: actor.userId,
-        },
-      });
+      const createdProfileId = createdUser.studentProfile!.id;
 
       await this.auditService.record(
         {
@@ -326,7 +325,7 @@ export class StudentsService {
           actorId: actor.userId,
           action: 'STUDENT_CREATED',
           entityType: 'StudentProfile',
-          entityId: profile.id,
+          entityId: createdProfileId,
           afterState: {
             enrollmentNumber,
             email: normalizedEmail,
@@ -340,11 +339,10 @@ export class StudentsService {
         tx,
       );
 
-      return tx.studentProfile.findUniqueOrThrow({
-        where: { id: profile.id },
-        include: STUDENT_DETAIL_INCLUDE,
-      });
+      return createdProfileId;
     });
+
+    return this.findById(actor.institutionId, profileId);
   }
 
   async updateAdmin(

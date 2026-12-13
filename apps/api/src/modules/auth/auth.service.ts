@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
+import { randomUUID } from 'node:crypto';
 import type { RoleCode } from '@cms/shared';
 import type { AuthenticatedUser } from '../../core/auth/auth-context.interface';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -124,30 +125,26 @@ export class AuthService {
 
     const roles = this.extractRoles(user.userRoles);
     const expiresAt = this.computeRefreshExpiry();
+    const sessionId = randomUUID();
+    const refreshToken = await this.signRefreshToken({
+      sub: user.id,
+      inst: user.institutionId,
+      sid: sessionId,
+      jti: generateOpaqueToken(16),
+      type: 'refresh',
+    });
+    const refreshHash = await hashSessionSecret(refreshToken);
 
-    const { sessionId, refreshToken } = await this.prisma.$transaction(async (tx) => {
-      const session = await tx.userSession.create({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userSession.create({
         data: {
+          id: sessionId,
           userId: user.id,
-          refreshTokenHash: 'PENDING_ROTATION',
+          refreshTokenHash: refreshHash,
           ipAddress: meta.ipAddress ?? null,
           userAgent: meta.userAgent ?? null,
           expiresAt,
         },
-      });
-
-      const signedRefreshToken = await this.signRefreshToken({
-        sub: user.id,
-        inst: user.institutionId,
-        sid: session.id,
-        jti: generateOpaqueToken(16),
-        type: 'refresh',
-      });
-      const refreshHash = await hashSessionSecret(signedRefreshToken);
-
-      await tx.userSession.update({
-        where: { id: session.id },
-        data: { refreshTokenHash: refreshHash },
       });
 
       const now = new Date();
@@ -172,7 +169,7 @@ export class AuthService {
           actorId: user.id,
           action: 'AUTH_LOGIN_SUCCESS',
           entityType: 'UserSession',
-          entityId: session.id,
+          entityId: sessionId,
           afterState: { roles },
           ipAddress: meta.ipAddress ?? null,
           userAgent: meta.userAgent ?? null,
@@ -180,8 +177,6 @@ export class AuthService {
         },
         tx,
       );
-
-      return { sessionId: session.id, refreshToken: signedRefreshToken };
     });
 
     const accessToken = await this.signAccessToken({

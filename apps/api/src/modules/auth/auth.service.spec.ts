@@ -100,10 +100,10 @@ describe('AuthService', () => {
     expect(result.refreshToken).toBeTruthy();
     expect(result.user.email).toBe('student@college.edu');
     expect(result.user.roles).toEqual([RoleCode.STUDENT]);
-    expect(mockPrisma.userSession.update).toHaveBeenCalledWith(
+    expect(mockPrisma.userSession.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'sess-1' },
         data: expect.objectContaining({
+          userId: 'user-1',
           refreshTokenHash: expect.stringMatching(/^\$argon2id\$/),
         }),
       }),
