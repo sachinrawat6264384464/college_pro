@@ -1,0 +1,174 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { FormField } from '@/components/common/form-field';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useLoginMutation } from '@/features/auth/hooks';
+import { type LoginFormValues, loginSchema } from '@/features/auth/schemas';
+import { getFriendlyErrorMessage } from '@/lib/api-error';
+import { getSafeRedirectPath } from '@/lib/redirect-utils';
+import { useAuthStore } from '@/stores/auth-store';
+import { toast } from '@/stores/toast-store';
+
+export function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const status = useAuthStore((state) => state.status);
+  const sessionExpiredMessage = useAuthStore((state) => state.sessionExpiredMessage);
+  const clearExpiredMessage = useAuthStore((state) => state.clearExpiredMessage);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showInstitutionCode, setShowInstitutionCode] = useState(false);
+
+  const nextPath = getSafeRedirectPath(searchParams.get('next'), '/dashboard');
+  const reason = searchParams.get('reason');
+  const loginMutation = useLoginMutation();
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: '',
+      password: '',
+      institutionCode: '',
+    },
+  });
+
+  useEffect(() => {
+    if (status === 'authenticated') {
+      router.replace(nextPath);
+    }
+  }, [nextPath, router, status]);
+
+  const onSubmit = async (values: LoginFormValues) => {
+    clearExpiredMessage();
+    try {
+      await loginMutation.mutateAsync(values);
+      toast.success('Signed in', 'Welcome back to CampusCore.');
+      router.replace(nextPath);
+    } catch {
+      // Handled inline via loginMutation.error
+    }
+  };
+
+  const serverError = loginMutation.error
+    ? getFriendlyErrorMessage(loginMutation.error, 'Invalid email or password.')
+    : null;
+
+  const expiredBanner =
+    sessionExpiredMessage ??
+    (reason === 'expired' ? 'Your session has expired. Please sign in again.' : null);
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      {expiredBanner && !serverError ? (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-md border border-warning/30 bg-warning/10 p-3 text-xs text-foreground"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <span>{expiredBanner}</span>
+        </div>
+      ) : null}
+
+      {serverError ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs font-medium text-destructive"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{serverError}</span>
+        </div>
+      ) : null}
+
+      <FormField id="email" label="Institutional Email" required error={errors.email?.message}>
+        <Input
+          id="email"
+          type="email"
+          autoComplete="email"
+          placeholder="name@college.edu"
+          aria-invalid={Boolean(errors.email)}
+          {...register('email')}
+        />
+      </FormField>
+
+      <FormField id="password" label="Password" required error={errors.password?.message}>
+        <div className="relative">
+          <Input
+            id="password"
+            type={showPassword ? 'text' : 'password'}
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            aria-invalid={Boolean(errors.password)}
+            className="pr-10"
+            {...register('password')}
+          />
+          <button
+            type="button"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            onClick={() => setShowPassword((prev) => !prev)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {showPassword ? (
+              <EyeOff className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Eye className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </FormField>
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowInstitutionCode((prev) => !prev)}
+          className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {showInstitutionCode ? 'Hide institution code' : 'Signing in with an institution code?'}
+        </button>
+      </div>
+
+      {showInstitutionCode ? (
+        <FormField
+          id="institutionCode"
+          label="Institution Code"
+          hint="Optional unless your email belongs to multiple institutions."
+          error={errors.institutionCode?.message}
+        >
+          <Input
+            id="institutionCode"
+            placeholder="e.g. DEFAULT_COLLEGE"
+            aria-invalid={Boolean(errors.institutionCode)}
+            {...register('institutionCode')}
+          />
+        </FormField>
+      ) : null}
+
+      <Button
+        type="submit"
+        className="w-full"
+        disabled={isSubmitting || loginMutation.isPending}
+      >
+        {loginMutation.isPending ? 'Signing in...' : 'Sign in'}
+      </Button>
+
+      <div className="flex items-center justify-between pt-1 text-xs">
+        <Link href="/forgot-password" className="font-medium text-primary hover:underline">
+          Forgot password?
+        </Link>
+        <Link href="/" className="text-muted-foreground hover:text-foreground hover:underline">
+          Portal home
+        </Link>
+      </div>
+    </form>
+  );
+}

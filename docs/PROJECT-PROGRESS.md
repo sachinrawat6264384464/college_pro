@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 5 — Stage 2 (Shared Design System & Application Shell)** — Completed & Verified (Awaiting Approval before Stage 3: API Client & Authentication Integration)
+- **Phase 5 — Stage 3 (API Client & Authentication Integration)** — Completed & Verified (Awaiting Approval before Stage 4: Role-Based Navigation & Dashboards)
 
 ## Completed Phases & Modules
 
@@ -20,7 +20,8 @@
 | **Phase 4 — Module 3** | **Approval Workflow** (`ReviewsModule`, `approval-workflow.util`, scoped review queue, duplicate SHA-256 visibility, compare-and-set optimistic concurrency lock, Coordinator decisions, Admin override with mandatory `overrideReason`, HOD read-only) | **Completed (Approved)** | Approved by user. |
 | **Phase 4 — Module 4** | **Notifications & Announcements** (`NotificationsModule`, `AnnouncementsService`, `NotificationDispatcherService`, `NotificationSchedulerService`, `0002_notifications_and_announcements`) | **Completed (Approved)** | Approved (`0d8f776`): workspace typecheck/lint/build passed; unit (105/105), E2E (32/32), and live Neon (`test:db` 12/12) passed. |
 | **Phase 5 — Stage 1** | **Frontend Audit & Architecture Verification** (`apps/web`, `/api/v1` contract verification, auth/cookie audit, 9-stage plan) | **Completed (Approved)** | Approved by user. |
-| **Phase 5 — Stage 2** | **Shared Design System & Application Shell** (Shadcn/Radix UI primitives, Vitest setup, `DataTable`, `FilterBar`, `ConfirmDialog`, `Toaster`, `AppShell`, `AuthShell`, permission-filtered nav) | **Completed (Awaiting Approval)** | `typecheck`, `lint`, `@cms/web` (`10/10`), `@cms/api` unit (`105/105`) & E2E (`32/32`), and `-r build` passed. Stage 3 pending approval. |
+| **Phase 5 — Stage 2** | **Shared Design System & Application Shell** (Shadcn/Radix UI primitives, Vitest setup, `DataTable`, `FilterBar`, `ConfirmDialog`, `Toaster`, `AppShell`, `AuthShell`, permission-filtered nav) | **Completed (Approved)** | Approved (`f63c86c`). |
+| **Phase 5 — Stage 3** | **API Client & Authentication Integration** (`apiFetch` + single-flight refresh, in-memory `useAuthStore`, `AuthProvider`, `ProtectedRoute`, `ForbiddenView`, `/login`, `/forgot-password`, `/reset-password`, `/unauthorized`, `/profile` sessions & change password) | **Completed (Awaiting Approval)** | `typecheck`, `lint`, `@cms/web` (`18/18`), `@cms/api` (`105/105` unit, `32/32` E2E), and Next/Nest builds passed. Stage 4 pending approval. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.
