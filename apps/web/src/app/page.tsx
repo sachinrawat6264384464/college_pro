@@ -17,6 +17,7 @@ export default function HomePage() {
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [isSurging, setIsSurging] = useState(false);
   const [sweepDirection, setSweepDirection] = useState<LiquidSweepDirection>(null);
+  const [sweepMode, setSweepMode] = useState<'flip' | 'flood'>('flip');
   const sweepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -32,19 +33,21 @@ export default function HomePage() {
     if (sweepTimerRef.current) clearTimeout(sweepTimerRef.current);
     if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
 
+    setSweepMode('flip');
     setSweepDirection(nextMode === 'forgot' ? 'to-left' : 'to-right');
     swapTimerRef.current = setTimeout(() => {
       setMode(nextMode);
-    }, 260);
+    }, 625);
     sweepTimerRef.current = setTimeout(() => {
       setSweepDirection(null);
-    }, 560);
+    }, 1220);
   };
 
   const handleSignInSuccessSweep = () =>
     new Promise<void>((resolve) => {
+      setSweepMode('flood');
       setSweepDirection('to-left');
-      setTimeout(resolve, 480);
+      setTimeout(resolve, 1080);
     });
 
   if (status === 'authenticated' && user && sweepDirection !== 'to-left') {
@@ -90,6 +93,7 @@ export default function HomePage() {
       }
       isSurging={isSurging}
       sweepDirection={sweepDirection}
+      sweepMode={sweepMode}
       footer="College Management System • Enterprise Edition"
     >
       {mode === 'login' ? (

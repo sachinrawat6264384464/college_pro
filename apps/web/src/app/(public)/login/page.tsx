@@ -12,7 +12,7 @@ export default function LoginPage() {
   const handleSignInSuccessSweep = () =>
     new Promise<void>((resolve) => {
       setSweepDirection('to-left');
-      setTimeout(resolve, 480);
+      setTimeout(resolve, 1080);
     });
 
   return (
@@ -24,6 +24,7 @@ export default function LoginPage() {
       heroSubtitle="Your campus achievements start here."
       isSurging={isSurging}
       sweepDirection={sweepDirection}
+      sweepMode="flood"
       footer="College Management System • Enterprise Edition"
     >
       <Suspense fallback={<LoadingState rows={3} />}>
