@@ -6,6 +6,7 @@ import { ProtectedRoute } from '@/components/auth/protected-route';
 import { AppShell } from '@/components/layout/app-shell';
 import { useLogoutMutation } from '@/features/auth/hooks';
 import { useUnreadNotificationCountQuery } from '@/features/dashboard/hooks';
+import { NotificationBellMenu } from '@/features/notifications/components/notification-bell-menu';
 import { useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
 
@@ -38,6 +39,7 @@ function ProtectedAppShell({ children }: { children: ReactNode }) {
         roles: user.roles,
       }}
       unreadNotificationsCount={unreadQuery.data ?? 0}
+      notificationSlot={<NotificationBellMenu unreadCount={unreadQuery.data ?? 0} />}
       onSignOut={handleSignOut}
     >
       {children}

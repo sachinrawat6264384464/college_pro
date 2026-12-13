@@ -10,6 +10,7 @@ import {
   SessionsCard,
 } from '@/features/auth/components/security-settings';
 import { StudentSelfProfileSection } from '@/features/core/components/student-self-profile';
+import { NotificationPreferencesCard } from '@/features/notifications/components/notification-preferences-card';
 import { formatRoleLabel } from '@/lib/navigation';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
@@ -32,6 +33,7 @@ export default function ProfilePage() {
         <TabsList>
           <TabsTrigger value="account">Account Details</TabsTrigger>
           <TabsTrigger value="security">Password & Sessions</TabsTrigger>
+          <TabsTrigger value="preferences">Notification Preferences</TabsTrigger>
         </TabsList>
 
         <TabsContent value="account" className="space-y-6">
@@ -68,6 +70,10 @@ export default function ProfilePage() {
         <TabsContent value="security" className="space-y-6">
           <ChangePasswordCard />
           <SessionsCard />
+        </TabsContent>
+
+        <TabsContent value="preferences">
+          <NotificationPreferencesCard />
         </TabsContent>
       </Tabs>
     </div>

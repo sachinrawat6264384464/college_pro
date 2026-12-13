@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 5 — Stage 7 (Approval Workflow Screens)** — Completed & Verified (Awaiting Approval before Stage 8: Notifications & Announcements Screens)
+- **Phase 5 — Stage 8 (Notifications, Announcements & Audit Screens)** — Completed & Verified (Awaiting Approval before Stage 9: Integration Testing, Accessibility & Responsive Refinement)
 
 ## Completed Phases & Modules
 
@@ -25,7 +25,8 @@
 | **Phase 5 — Stage 4** | **Role-Based Navigation & Dashboards** (Live unread notification badge in `AppShell`, `StatusBarChart` Recharts wrapper, dedicated real-API dashboards for `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `FACULTY`, `STUDENT`, `AUDITOR`) | **Completed (Approved)** | Approved (`170b8fc`). |
 | **Phase 5 — Stage 5** | **Core Management Screens** (`/users`, `/departments`, `/academic`, `/coordinators`, `/students`, `/students/[id]`, `/students/bulk-import`, student self contact edit in `/profile`) | **Completed (Approved)** | Approved (`69a077d`). |
 | **Phase 5 — Stage 6** | **Achievement & Certificate Screens** (`/submissions`, `/submissions/directory`, `/submissions/[id]`, `CategoriesCatalogPanel`, `CertificateManagerCard` signed preview/download + SHA-256 duplicate inspection + replace/remove/archive) | **Completed (Approved)** | Approved (`593579d`). |
-| **Phase 5 — Stage 7** | **Approval Workflow Screens** (`/reviews`, `/reviews/[id]`, scoped queue filters, duplicate SHA-256 warning surface, `start-review`, `approve`, `reject`, `request-correction`, audited Admin `override`, HOD/Auditor read-only monitoring) | **Completed (Awaiting Approval)** | Enforced remarks/override validation, signed certificate preview, and RBAC separation; `typecheck`, `lint`, `@cms/web` (`31/31`), `@cms/api` (`105/105` unit, `32/32` E2E), and builds passed. Stage 8 pending approval. |
+| **Phase 5 — Stage 7** | **Approval Workflow Screens** (`/reviews`, `/reviews/[id]`, scoped queue filters, duplicate SHA-256 warning surface, `start-review`, `approve`, `reject`, `request-correction`, audited Admin `override`, HOD/Auditor read-only monitoring) | **Completed (Approved)** | Approved (`179b3cd`). |
+| **Phase 5 — Stage 8** | **Notifications, Announcements & Audit Screens** (`NotificationBellMenu`, `/notifications`, `/profile` Notification Preferences, `/announcements`, `/announcements/[id]`, HOD/Admin studio, `/audit` read-only trail & security events) | **Completed (Awaiting Approval)** | Enforced HOD own-dept announcement scoping (ADR-018), coordinator read-only restrictions, mandatory policy clarity, and read tracking; `typecheck`, `lint`, `@cms/web` (`34/34`), `@cms/api` (`105/105` unit, `32/32` E2E), and builds passed. Stage 9 pending approval. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.
