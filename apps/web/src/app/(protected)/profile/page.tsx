@@ -1,5 +1,6 @@
 'use client';
 
+import { RoleCode } from '@cms/shared';
 import { PageHeader } from '@/components/common/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,8 +9,9 @@ import {
   ChangePasswordCard,
   SessionsCard,
 } from '@/features/auth/components/security-settings';
+import { StudentSelfProfileSection } from '@/features/core/components/student-self-profile';
 import { formatRoleLabel } from '@/lib/navigation';
-import { useAuthStore } from '@/stores/auth-store';
+import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export default function ProfilePage() {
   const user = useAuthStore((state) => state.user);
@@ -32,7 +34,7 @@ export default function ProfilePage() {
           <TabsTrigger value="security">Password & Sessions</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="account">
+        <TabsContent value="account" className="space-y-6">
           <Card>
             <CardHeader>
               <CardTitle>{user.fullName}</CardTitle>
@@ -59,6 +61,8 @@ export default function ProfilePage() {
               </div>
             </CardContent>
           </Card>
+
+          {hasAnyRole(user, [RoleCode.STUDENT]) ? <StudentSelfProfileSection /> : null}
         </TabsContent>
 
         <TabsContent value="security" className="space-y-6">

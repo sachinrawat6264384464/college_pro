@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 5 — Stage 4 (Role-Based Navigation & Dashboards)** — Completed & Verified (Awaiting Approval before Stage 5: Core Management Screens)
+- **Phase 5 — Stage 5 (Core Management Screens)** — Completed & Verified (Awaiting Approval before Stage 6: Achievement & Certificate Screens)
 
 ## Completed Phases & Modules
 
@@ -22,7 +22,8 @@
 | **Phase 5 — Stage 1** | **Frontend Audit & Architecture Verification** (`apps/web`, `/api/v1` contract verification, auth/cookie audit, 9-stage plan) | **Completed (Approved)** | Approved by user. |
 | **Phase 5 — Stage 2** | **Shared Design System & Application Shell** (Shadcn/Radix UI primitives, Vitest setup, `DataTable`, `FilterBar`, `ConfirmDialog`, `Toaster`, `AppShell`, `AuthShell`, permission-filtered nav) | **Completed (Approved)** | Approved (`f63c86c`). |
 | **Phase 5 — Stage 3** | **API Client & Authentication Integration** (`apiFetch` + single-flight refresh, in-memory `useAuthStore`, `AuthProvider`, `ProtectedRoute`, `ForbiddenView`, `/login`, `/forgot-password`, `/reset-password`, `/unauthorized`, `/profile` sessions & change password) | **Completed (Approved)** | Approved (`ebc1a07`). |
-| **Phase 5 — Stage 4** | **Role-Based Navigation & Dashboards** (Live unread notification badge in `AppShell`, `StatusBarChart` Recharts wrapper, dedicated real-API dashboards for `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `FACULTY`, `STUDENT`, `AUDITOR`) | **Completed (Awaiting Approval)** | Zero fabricated metrics; `typecheck`, `lint`, `@cms/web` (`21/21`), `@cms/api` (`105/105` unit, `32/32` E2E), and full build passed. Stage 5 pending approval. |
+| **Phase 5 — Stage 4** | **Role-Based Navigation & Dashboards** (Live unread notification badge in `AppShell`, `StatusBarChart` Recharts wrapper, dedicated real-API dashboards for `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `FACULTY`, `STUDENT`, `AUDITOR`) | **Completed (Approved)** | Approved (`170b8fc`). |
+| **Phase 5 — Stage 5** | **Core Management Screens** (`/users`, `/departments`, `/academic`, `/coordinators`, `/students`, `/students/[id]`, `/students/bulk-import`, student self contact edit in `/profile`) | **Completed (Awaiting Approval)** | Preserved all-or-nothing bulk import, RBAC restrictions, and ADR-012 self edit; `typecheck`, `lint`, `@cms/web` (`25/25`), `@cms/api` (`105/105` unit, `32/32` E2E), and builds passed. Stage 6 pending approval. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.
