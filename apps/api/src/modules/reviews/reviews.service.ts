@@ -4,9 +4,14 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { CertificateVerificationStatus, SubmissionStatus } from '@cms/shared';
+import {
+  CertificateVerificationStatus,
+  NotificationType,
+  SubmissionStatus,
+} from '@cms/shared';
 import type { AuthenticatedUser } from '../../core/auth/auth-context.interface';
 import {
   buildPaginationMeta,
@@ -17,6 +22,7 @@ import { AuditService } from '../audit/audit.service';
 import type { RequestClientMeta } from '../auth/auth.types';
 import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { ScopeResolverService } from '../authorization/scope-resolver.service';
+import { NotificationDispatcherService } from '../notifications/notification-dispatcher.service';
 import {
   type CoordinatorDecisionTarget,
   validateAdminOverrideTransition,
@@ -132,6 +138,7 @@ export class ReviewsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly scopeResolver: ScopeResolverService,
+    @Optional() private readonly notificationDispatcher?: NotificationDispatcherService,
   ) {}
 
   async listQueue(scope: ResolvedAccessScope, query: ReviewQueueQueryDto) {
@@ -286,7 +293,7 @@ export class ReviewsService {
     validateStartReviewTransition(existing.status);
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const notificationId = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.achievementSubmission.updateMany({
         where: {
           id: existing.id,
@@ -336,8 +343,22 @@ export class ReviewsService {
         },
         tx,
       );
+
+      if (!this.notificationDispatcher) {
+        return null;
+      }
+      const dispatch = await this.notificationDispatcher.notifyStudentForReviewEventTx(tx, {
+        institutionId: actor.institutionId,
+        submissionId: existing.id,
+        studentUserId: existing.student.userId,
+        eventName: existing.eventName,
+        submissionVersion: existing.submissionVersion,
+        type: NotificationType.ACHIEVEMENT_UNDER_REVIEW,
+      });
+      return dispatch.notificationId;
     });
 
+    await this.notificationDispatcher?.flushAfterCommit(notificationId);
     return this.getReviewDetail(actor.institutionId, existing.id);
   }
 
@@ -357,7 +378,7 @@ export class ReviewsService {
     );
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const notificationId = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.achievementSubmission.updateMany({
         where: {
           id: existing.id,
@@ -378,7 +399,7 @@ export class ReviewsService {
         );
       }
 
-      await tx.achievementReview.create({
+      const review = await tx.achievementReview.create({
         data: {
           submissionId: existing.id,
           reviewerId: actor.userId,
@@ -431,8 +452,24 @@ export class ReviewsService {
         },
         tx,
       );
+
+      if (!this.notificationDispatcher) {
+        return null;
+      }
+      const dispatch = await this.notificationDispatcher.notifyStudentForReviewEventTx(tx, {
+        institutionId: actor.institutionId,
+        submissionId: existing.id,
+        studentUserId: existing.student.userId,
+        eventName: existing.eventName,
+        submissionVersion: existing.submissionVersion,
+        type: this.decisionNotificationType(targetStatus),
+        remarks: cleanRemarks,
+        reviewSuffix: review.id,
+      });
+      return dispatch.notificationId;
     });
 
+    await this.notificationDispatcher?.flushAfterCommit(notificationId);
     return this.getReviewDetail(actor.institutionId, existing.id);
   }
 
@@ -457,7 +494,7 @@ export class ReviewsService {
     );
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const notificationId = await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.achievementSubmission.updateMany({
         where: {
           id: existing.id,
@@ -478,7 +515,7 @@ export class ReviewsService {
         );
       }
 
-      await tx.achievementReview.create({
+      const review = await tx.achievementReview.create({
         data: {
           submissionId: existing.id,
           reviewerId: actor.userId,
@@ -533,8 +570,24 @@ export class ReviewsService {
         },
         tx,
       );
+
+      if (!this.notificationDispatcher) {
+        return null;
+      }
+      const dispatch = await this.notificationDispatcher.notifyStudentForReviewEventTx(tx, {
+        institutionId: actor.institutionId,
+        submissionId: existing.id,
+        studentUserId: existing.student.userId,
+        eventName: existing.eventName,
+        submissionVersion: existing.submissionVersion,
+        type: this.decisionNotificationType(targetStatus as CoordinatorDecisionTarget),
+        remarks: validated.remarks ?? `Admin override: ${validated.overrideReason}`,
+        reviewSuffix: `override:${review.id}`,
+      });
+      return dispatch.notificationId;
     });
 
+    await this.notificationDispatcher?.flushAfterCommit(notificationId);
     return this.getReviewDetail(actor.institutionId, existing.id);
   }
 
@@ -565,6 +618,21 @@ export class ReviewsService {
     if (ownerUserId === actor.userId) {
       throw new ForbiddenException('Students cannot review or decide their own submissions');
     }
+  }
+
+  private decisionNotificationType(
+    targetStatus: CoordinatorDecisionTarget,
+  ):
+    | NotificationType.ACHIEVEMENT_APPROVED
+    | NotificationType.ACHIEVEMENT_REJECTED
+    | NotificationType.ACHIEVEMENT_CHANGES_REQUESTED {
+    if (targetStatus === SubmissionStatus.APPROVED) {
+      return NotificationType.ACHIEVEMENT_APPROVED;
+    }
+    if (targetStatus === SubmissionStatus.REJECTED) {
+      return NotificationType.ACHIEVEMENT_REJECTED;
+    }
+    return NotificationType.ACHIEVEMENT_CHANGES_REQUESTED;
   }
 
   private decisionAuditAction(targetStatus: CoordinatorDecisionTarget): string {

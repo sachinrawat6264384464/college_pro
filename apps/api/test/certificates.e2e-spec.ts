@@ -280,6 +280,7 @@ describe('CertificatesModule (e2e)', () => {
           userRoles: u.roles.map((r) => ({ role: { code: r } })),
         };
       }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
     department: {
       findMany: jest.fn(async ({ where }: { where: { hodUserId?: string } }) => {
@@ -442,6 +443,18 @@ describe('CertificatesModule (e2e)', () => {
     },
     securityEvent: {
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: randomUUID(), ...data })),
+    },
+    notification: {
+      create: jest.fn().mockResolvedValue({ id: 'notif-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationRecipient: {
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationLog: {
+      create: jest.fn().mockResolvedValue({ id: 'nlog-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 

@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 4 — Module 3 (`ReviewsModule` / Approval Workflow)** — Completed & Verified (Awaiting Approval Gate before Phase 4 Module 4 `Notifications & Announcements`)
+- **Phase 4 — Module 4 (`NotificationsModule`: Notifications, Preferences, Email Outbox & Announcements)** — Completed & Verified (All Phase 4 Backend Modules Complete; Awaiting Approval Gate before Phase 5 Frontend)
 
 ## Completed Phases & Modules
 
@@ -17,8 +17,9 @@
 | **Phase 3 — Neon Verification** | **Neon PostgreSQL Live Integration** (`0001_init` deployed, 7 roles seeded, zero drift, transaction optimizations, live DB integration suite) | **Completed (Approved)** | Approved by user. |
 | **Phase 4 — Module 1** | **Achievement Management** (`AchievementsModule`, `submission-deadline.util`, `submissionId` scope isolation in `ScopeResolverService` & `ScopeGuard`) | **Completed (Approved)** | Approved by user. |
 | **Phase 4 — Module 2** | **Certificate Management** (`CertificatesModule`, `CloudinaryCertificateStorageService`, magic-byte/MIME/extension validation, SHA-256 duplicate warnings, signed delivery URLs, `certificateId` scope isolation) | **Completed (Approved)** | Approved by user. |
-| **Phase 4 — Module 3** | **Approval Workflow** (`ReviewsModule`, `approval-workflow.util`, scoped review queue, duplicate SHA-256 visibility, compare-and-set optimistic concurrency lock, Coordinator decisions, Admin override with mandatory `overrideReason`, HOD read-only) | **Completed (In Approval Gate)** | Workspace typecheck/lint/build passed; unit tests (85/85), E2E tests (30/30), and live Neon DB concurrency/workflow tests (`test:db` 9/9) passed. Waiting approval before Module 4 (`Notifications & Announcements`). |
-| **Phase 4 — Module 4** | **Notifications & Announcements** | **Pending** | Queued sequentially behind Module 3 approval gate. |
+| **Phase 4 — Module 3** | **Approval Workflow** (`ReviewsModule`, `approval-workflow.util`, scoped review queue, duplicate SHA-256 visibility, compare-and-set optimistic concurrency lock, Coordinator decisions, Admin override with mandatory `overrideReason`, HOD read-only) | **Completed (Approved)** | Approved by user. |
+| **Phase 4 — Module 4** | **Notifications & Announcements** (`NotificationsModule`, `AnnouncementsService`, `NotificationDispatcherService`, `NotificationOutboxService`, `0002_notifications_and_announcements` migration, event hooks across Modules 1–3) | **Completed (In Approval Gate)** | Deployed `0002_notifications_and_announcements` to Neon (`prisma migrate diff` exit 0); workspace typecheck/lint/build passed; unit tests (100/100), E2E tests (32/32), and live Neon DB tests (`test:db` 11/11) passed. Waiting approval before Phase 5 (Frontend). |
+| **Phase 5** | **Frontend (Design System, Role Dashboards, Forms, Data Tables)** | **Pending Approval** | Do not start until Module 4 is reviewed and approved. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.

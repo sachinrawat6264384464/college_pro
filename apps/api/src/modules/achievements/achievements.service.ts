@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { EnrollmentStatus, SubmissionStatus } from '@cms/shared';
@@ -17,6 +18,7 @@ import { AuditService } from '../audit/audit.service';
 import type { RequestClientMeta } from '../auth/auth.types';
 import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { ScopeResolverService } from '../authorization/scope-resolver.service';
+import { NotificationDispatcherService } from '../notifications/notification-dispatcher.service';
 import {
   AchievementCatalogQueryDto,
   CategoryQueryDto,
@@ -130,6 +132,7 @@ export class AchievementsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly scopeResolver: ScopeResolverService,
+    @Optional() private readonly notificationDispatcher?: NotificationDispatcherService,
   ) {}
 
   // ============================================================================
@@ -400,7 +403,7 @@ export class AchievementsService {
   ) {
     const studentProfile = await this.prisma.studentProfile.findFirst({
       where: { userId: actor.userId, institutionId: actor.institutionId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, user: { select: { fullName: true } } },
     });
     if (!studentProfile) {
       throw new ForbiddenException('Only enrolled students can create achievement submissions');
@@ -461,7 +464,7 @@ export class AchievementsService {
       submittedAt = new Date();
     }
 
-    const createdId = await this.prisma.$transaction(async (tx) => {
+    const { createdId, notificationId } = await this.prisma.$transaction(async (tx) => {
       const submission = await tx.achievementSubmission.create({
         data: {
           institutionId: actor.institutionId,
@@ -506,7 +509,7 @@ export class AchievementsService {
                   ],
           },
         },
-        select: { id: true },
+        select: { id: true, eventName: true, enrollmentId: true },
       });
 
       await this.auditService.record(
@@ -530,9 +533,26 @@ export class AchievementsService {
         tx,
       );
 
-      return submission.id;
+      let dispatchedNotificationId: string | null = null;
+      if (targetStatus === SubmissionStatus.SUBMITTED && this.notificationDispatcher) {
+        const dispatch = await this.notificationDispatcher.notifyCoordinatorsForSubmissionTx(tx, {
+          institutionId: actor.institutionId,
+          submissionId: submission.id,
+          enrollmentId: submission.enrollmentId,
+          studentUserId: actor.userId,
+          studentName: studentProfile.user?.fullName ?? actor.email,
+          eventName: submission.eventName,
+          submissionVersion: 1,
+          isResubmission: false,
+          isLate,
+        });
+        dispatchedNotificationId = dispatch.notificationId;
+      }
+
+      return { createdId: submission.id, notificationId: dispatchedNotificationId };
     });
 
+    await this.notificationDispatcher?.flushAfterCommit(notificationId);
     return this.getSubmissionById(actor.institutionId, createdId);
   }
 
@@ -670,7 +690,7 @@ export class AchievementsService {
       : existing.submissionVersion;
     const now = new Date();
 
-    await this.prisma.$transaction(async (tx) => {
+    const notificationId = await this.prisma.$transaction(async (tx) => {
       await tx.achievementSubmission.update({
         where: { id: existing.id },
         data: {
@@ -715,8 +735,25 @@ export class AchievementsService {
         },
         tx,
       );
+
+      if (!this.notificationDispatcher) {
+        return null;
+      }
+      const dispatch = await this.notificationDispatcher.notifyCoordinatorsForSubmissionTx(tx, {
+        institutionId: actor.institutionId,
+        submissionId: existing.id,
+        enrollmentId: existing.enrollmentId,
+        studentUserId: actor.userId,
+        studentName: existing.studentName ?? actor.email,
+        eventName: existing.eventName,
+        submissionVersion: nextVersion,
+        isResubmission,
+        isLate: windowCheck.isLate,
+      });
+      return dispatch.notificationId;
     });
 
+    await this.notificationDispatcher?.flushAfterCommit(notificationId);
     return this.getSubmissionById(actor.institutionId, existing.id);
   }
 
@@ -884,7 +921,7 @@ export class AchievementsService {
   private async loadOwnedEditableSubmission(actor: AuthenticatedUser, submissionId: string) {
     const studentProfile = await this.prisma.studentProfile.findFirst({
       where: { userId: actor.userId, institutionId: actor.institutionId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, user: { select: { fullName: true } } },
     });
     if (!studentProfile) {
       throw new ForbiddenException('Only students can modify their achievement submissions');
@@ -904,6 +941,9 @@ export class AchievementsService {
       throw new ForbiddenException('Access denied: you do not own this submission');
     }
 
-    return submission;
+    return {
+      ...submission,
+      studentName: studentProfile.user?.fullName ?? null,
+    };
   }
 }

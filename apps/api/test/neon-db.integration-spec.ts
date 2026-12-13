@@ -13,8 +13,13 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
   AchievementLevel,
+  AnnouncementStatus,
   CertificateVerificationStatus,
   EnrollmentStatus,
+  NotificationChannel,
+  NotificationDeliveryStatus,
+  NotificationPriority,
+  NotificationType,
   RoleCode,
   SemesterStatus,
   StudentStatus,
@@ -31,6 +36,11 @@ import { hashPassword } from '../src/modules/auth/utils/auth-crypto.util';
 import { ScopeResolverService } from '../src/modules/authorization/scope-resolver.service';
 import { CertificateStorageService } from '../src/modules/certificates/certificate-storage.service';
 import { CertificatesService } from '../src/modules/certificates/certificates.service';
+import { MailService } from '../src/modules/mail/mail.service';
+import { AnnouncementsService } from '../src/modules/notifications/announcements.service';
+import { NotificationDispatcherService } from '../src/modules/notifications/notification-dispatcher.service';
+import { NotificationOutboxService } from '../src/modules/notifications/notification-outbox.service';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
 import { OverrideDecisionStatus } from '../src/modules/reviews/dto/reviews.dto';
 import { ReviewsService } from '../src/modules/reviews/reviews.service';
 import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
@@ -50,6 +60,11 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
   let achievementsService!: AchievementsService;
   let certificatesService!: CertificatesService;
   let reviewsService!: ReviewsService;
+  let notificationsService!: NotificationsService;
+  let announcementsService!: AnnouncementsService;
+  let notificationDispatcher!: NotificationDispatcherService;
+  let notificationOutbox!: NotificationOutboxService;
+  let mailService!: MailService;
 
   const runSuffix = randomUUID().slice(0, 8).toUpperCase();
   let institutionId = '';
@@ -83,8 +98,20 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     const testInstIds = testInsts.map((i) => i.id);
     if (testInstIds.length === 0) return;
 
-    // Wave 0: certificates, reviews, status history, submissions, achievement catalog & categories
+    // Wave 0: notifications, announcements, certificates, reviews, status history, submissions, achievement catalog & categories
     await Promise.all([
+      prisma.announcementRead.deleteMany({
+        where: { announcement: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.notificationLog.deleteMany({
+        where: { notification: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.notificationRecipient.deleteMany({
+        where: { notification: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.userNotificationPreference.deleteMany({
+        where: { institutionId: { in: testInstIds } },
+      }),
       prisma.certificate.deleteMany({ where: { institutionId: { in: testInstIds } } }),
       prisma.achievementReview.deleteMany({
         where: { submission: { institutionId: { in: testInstIds } } },
@@ -93,7 +120,11 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
         where: { submission: { institutionId: { in: testInstIds } } },
       }),
     ]);
-    await prisma.achievementSubmission.deleteMany({ where: { institutionId: { in: testInstIds } } });
+    await Promise.all([
+      prisma.announcement.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.notification.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.achievementSubmission.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+    ]);
     await prisma.achievement.deleteMany({ where: { institutionId: { in: testInstIds } } });
     await prisma.achievementCategory.deleteMany({ where: { institutionId: { in: testInstIds } } });
 
@@ -184,6 +215,11 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     achievementsService = app.get(AchievementsService);
     certificatesService = app.get(CertificatesService);
     reviewsService = app.get(ReviewsService);
+    notificationsService = app.get(NotificationsService);
+    announcementsService = app.get(AnnouncementsService);
+    notificationDispatcher = app.get(NotificationDispatcherService);
+    notificationOutbox = app.get(NotificationOutboxService);
+    mailService = app.get(MailService);
 
     await cleanupTestInstitutions();
 
@@ -816,5 +852,219 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       },
     });
     expect(syncedCertCount).toBe(1);
+  });
+
+  it('10. verifies Notification persistence, idempotency deduplication, preferences, and retry-safe Email Outbox on Neon', async () => {
+    const stuAProfile = await prisma.studentProfile.findUniqueOrThrow({
+      where: { id: studentAId },
+      select: { userId: true },
+    });
+    const stuActor: AuthenticatedUser = {
+      userId: stuAProfile.userId,
+      institutionId,
+      email: studentAEmail,
+      sessionId: 'neon-test-stu-session',
+      roles: [RoleCode.STUDENT],
+    };
+
+    // 1. Workflow notifications from Tests 8 & 9 already persisted in Neon
+    const stuUnreadBefore = await notificationsService.getUnreadCount(stuActor);
+    expect(stuUnreadBefore.unreadCount).toBeGreaterThanOrEqual(4);
+
+    // 2. Idempotency deduplication under repeated event delivery
+    const idemKey = `NEON_IDEM_${runSuffix}`;
+    const firstDispatch = await prisma.$transaction((tx) =>
+      notificationDispatcher.dispatchInTransaction(tx, {
+        institutionId,
+        type: NotificationType.ACHIEVEMENT_APPROVED,
+        priority: NotificationPriority.HIGH,
+        title: 'Idempotent Neon Check',
+        message: 'Testing transactional outbox + deduplication',
+        entityType: 'AchievementSubmission',
+        entityId: submittedSubId,
+        idempotencyKey: idemKey,
+        statusLabel: 'APPROVED',
+        recipientUserIds: [stuAProfile.userId],
+      }),
+    );
+    expect(firstDispatch.deduplicated).toBe(false);
+    expect(firstDispatch.notificationId).toBeTruthy();
+
+    const secondDispatch = await prisma.$transaction((tx) =>
+      notificationDispatcher.dispatchInTransaction(tx, {
+        institutionId,
+        type: NotificationType.ACHIEVEMENT_APPROVED,
+        priority: NotificationPriority.HIGH,
+        title: 'Idempotent Neon Check',
+        message: 'Duplicate retry',
+        entityType: 'AchievementSubmission',
+        entityId: submittedSubId,
+        idempotencyKey: idemKey,
+        statusLabel: 'APPROVED',
+        recipientUserIds: [stuAProfile.userId],
+      }),
+    );
+    expect(secondDispatch.deduplicated).toBe(true);
+
+    const dbNotifCount = await prisma.notification.count({
+      where: { institutionId, idempotencyKey: idemKey },
+    });
+    expect(dbNotifCount).toBe(1);
+
+    // 3. Simulated transient SMTP failure -> FAILED with retry backoff -> retry succeeds SENT
+    const spy = jest
+      .spyOn(mailService, 'sendWorkflowNotificationEmail')
+      .mockResolvedValueOnce({
+        delivered: false,
+        transport: 'smtp',
+        errorMessage: 'Simulated 421 SMTP busy',
+      });
+
+    const failedSummary = await notificationOutbox.processPendingEmails(
+      firstDispatch.notificationId!,
+    );
+    expect(failedSummary).toEqual({ processed: 1, sent: 0, failed: 1 });
+
+    const failedLog = await prisma.notificationLog.findFirstOrThrow({
+      where: { notificationId: firstDispatch.notificationId!, channel: NotificationChannel.EMAIL },
+    });
+    expect(failedLog.status).toBe(NotificationDeliveryStatus.FAILED);
+    expect(failedLog.attemptCount).toBe(1);
+
+    spy.mockRestore();
+    await prisma.notificationLog.update({
+      where: { id: failedLog.id },
+      data: { nextRetryAt: new Date(Date.now() - 1000) },
+    });
+
+    const retrySummary = await notificationOutbox.processPendingEmails(
+      firstDispatch.notificationId!,
+    );
+    expect(retrySummary).toEqual({ processed: 1, sent: 1, failed: 0 });
+
+    // 4. User disables emailEnabled -> mandatory in-app still works, zero email outbox rows queued
+    await notificationsService.updateMyPreferences(
+      stuActor,
+      { emailEnabled: false, inAppEnabled: false },
+      {},
+    );
+
+    const noEmailDispatch = await prisma.$transaction((tx) =>
+      notificationDispatcher.dispatchInTransaction(tx, {
+        institutionId,
+        type: NotificationType.ACHIEVEMENT_REJECTED,
+        priority: NotificationPriority.HIGH,
+        title: 'Pref Check Rejection',
+        message: 'Mandatory in-app even with email disabled',
+        idempotencyKey: `NEON_PREF_${runSuffix}`,
+        recipientUserIds: [stuAProfile.userId],
+      }),
+    );
+    expect(noEmailDispatch.recipientCount).toBe(1);
+    expect(noEmailDispatch.emailQueuedCount).toBe(0);
+  });
+
+  it('11. verifies Announcements lifecycle, HOD department scoping, audience visibility, and deadline reminders on Neon', async () => {
+    const hodUser = await prisma.user.findUniqueOrThrow({ where: { id: hodUserId } });
+    const hodActor: AuthenticatedUser = {
+      userId: hodUser.id,
+      institutionId,
+      email: hodUser.email,
+      sessionId: 'neon-hod-sess',
+      roles: [RoleCode.HOD],
+    };
+    const hodScope = await scopeResolver.resolveForUser(hodActor);
+    const adminScope = await scopeResolver.resolveForUser(adminActor);
+
+    // HOD blocked from institution-wide announcement (403)
+    await expect(
+      announcementsService.create(
+        hodActor,
+        hodScope,
+        {
+          title: 'Global Attempt',
+          content: 'Should be rejected for HOD',
+          category: 'GENERAL',
+          priority: NotificationPriority.NORMAL,
+          departmentId: null,
+          targetRoles: [],
+        },
+        {},
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    // HOD creates & publishes CS student announcement
+    const hodAnn = await announcementsService.create(
+      hodActor,
+      hodScope,
+      {
+        title: `CS Deadline Notice ${runSuffix}`,
+        content: 'Please submit all hackathon certificates before semester closure.',
+        category: 'ACADEMIC',
+        priority: NotificationPriority.HIGH,
+        departmentId: deptCsId,
+        targetRoles: [RoleCode.STUDENT],
+        publishNow: true,
+      },
+      {},
+    );
+    expect(hodAnn.status).toBe(AnnouncementStatus.PUBLISHED);
+
+    const stuAProfile = await prisma.studentProfile.findUniqueOrThrow({
+      where: { id: studentAId },
+      select: { userId: true },
+    });
+    const stuActor: AuthenticatedUser = {
+      userId: stuAProfile.userId,
+      institutionId,
+      email: studentAEmail,
+      sessionId: 'neon-test-stu-session',
+      roles: [RoleCode.STUDENT],
+    };
+    const stuScope = await scopeResolver.resolveForUser(stuActor);
+
+    const stuFeed = await announcementsService.list(stuActor, stuScope, { page: 1, limit: 20 } as never);
+    expect(stuFeed.items.some((a) => a.id === hodAnn.id && !a.isRead)).toBe(true);
+
+    await announcementsService.markAsRead(stuActor, stuScope, hodAnn.id);
+    const afterRead = await announcementsService.getById(stuActor, stuScope, hodAnn.id);
+    expect(afterRead.isRead).toBe(true);
+
+    // Admin creates institution-wide draft -> edits -> archives
+    const draft = await announcementsService.create(
+      adminActor,
+      adminScope,
+      {
+        title: `Draft Campus Notice ${runSuffix}`,
+        content: 'Initial content',
+        category: 'GENERAL',
+        priority: NotificationPriority.NORMAL,
+        targetRoles: [],
+      },
+      {},
+    );
+    await announcementsService.update(
+      adminActor,
+      adminScope,
+      draft.id,
+      { content: 'Updated campus content' },
+      {},
+    );
+    const archived = await announcementsService.archive(adminActor, adminScope, draft.id, {});
+    expect(archived.status).toBe(AnnouncementStatus.ARCHIVED);
+
+    // Deadline reminders dispatch idempotently for active sem2Id (deadline in 24h)
+    const reminderRun1 = await notificationDispatcher.dispatchUpcomingDeadlineReminders(
+      institutionId,
+      48,
+    );
+    expect(reminderRun1.notificationsCreated).toBe(1);
+    expect(reminderRun1.recipientsNotified).toBeGreaterThanOrEqual(1);
+
+    const reminderRun2 = await notificationDispatcher.dispatchUpcomingDeadlineReminders(
+      institutionId,
+      48,
+    );
+    expect(reminderRun2.notificationsCreated).toBe(0);
   });
 });

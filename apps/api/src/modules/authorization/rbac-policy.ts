@@ -78,6 +78,7 @@ export const ROLE_PERMISSIONS_MAP: Readonly<Record<RoleCode, ReadonlySet<Permiss
     PermissionCode.FACULTY_READ,
     PermissionCode.ACHIEVEMENTS_READ,
     PermissionCode.CERTIFICATES_READ,
+    PermissionCode.ANNOUNCEMENTS_MANAGE,
     PermissionCode.ANNOUNCEMENTS_READ,
     PermissionCode.REPORTS_READ,
     PermissionCode.REPORTS_EXPORT,

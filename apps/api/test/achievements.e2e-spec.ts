@@ -378,6 +378,21 @@ describe('AchievementsModule (e2e)', () => {
     securityEvent: {
       create: jest.fn().mockResolvedValue({ id: 'sec-1' }),
     },
+    user: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    notification: {
+      create: jest.fn().mockResolvedValue({ id: 'notif-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationRecipient: {
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationLog: {
+      create: jest.fn().mockResolvedValue({ id: 'nlog-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   };
 
   async function tokenFor(userId: string): Promise<string> {

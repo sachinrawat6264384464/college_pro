@@ -500,6 +500,21 @@ describe('ReviewsModule / Approval Workflow (e2e)', () => {
     securityEvent: {
       create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({ id: randomUUID(), ...data })),
     },
+    user: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    notification: {
+      create: jest.fn().mockResolvedValue({ id: 'notif-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationRecipient: {
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    notificationLog: {
+      create: jest.fn().mockResolvedValue({ id: 'nlog-1' }),
+      createMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findMany: jest.fn().mockResolvedValue([]),
+    },
   };
 
   async function tokenFor(userId: string) {

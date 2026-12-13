@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
@@ -15,6 +16,7 @@ import { AuditService } from '../audit/audit.service';
 import { evaluateSemesterSubmissionWindow } from '../achievements/submission-deadline.util';
 import type { RequestClientMeta } from '../auth/auth.types';
 import type { ResolvedAccessScope } from '../authorization/authorization.types';
+import { NotificationDispatcherService } from '../notifications/notification-dispatcher.service';
 import { CertificateStorageService } from './certificate-storage.service';
 import {
   type UploadedCertificateFile,
@@ -79,6 +81,7 @@ export class CertificatesService {
     private readonly auditService: AuditService,
     private readonly storage: CertificateStorageService,
     private readonly configService: ConfigService,
+    @Optional() private readonly notificationDispatcher?: NotificationDispatcherService,
   ) {
     this.maxFileBytes =
       this.configService.get<number>('CERTIFICATE_MAX_FILE_BYTES') ?? DEFAULT_MAX_FILE_BYTES;
@@ -173,11 +176,38 @@ export class CertificatesService {
           tx,
         );
 
-        return certificate;
+        let notificationId: string | null = null;
+        if (
+          this.notificationDispatcher &&
+          (duplicateWarning ||
+            submission.status === SubmissionStatus.CHANGES_REQUESTED ||
+            submission.submissionVersion > 1)
+        ) {
+          const dispatch = await this.notificationDispatcher.notifyReviewersForCertificateEventTx(
+            tx,
+            {
+              institutionId: actor.institutionId,
+              submissionId: submission.id,
+              enrollmentId: submission.enrollmentId,
+              certificateId: certificate.id,
+              studentUserId: actor.userId,
+              studentName: submission.studentName ?? actor.email,
+              eventName: submission.eventName,
+              originalFilename: certificate.originalFilename,
+              duplicateWarning,
+              isReplacement: false,
+            },
+          );
+          notificationId = dispatch.notificationId;
+        }
+
+        return { certificate, notificationId };
       });
 
+      await this.notificationDispatcher?.flushAfterCommit(created.notificationId);
+
       return {
-        ...created,
+        ...created.certificate,
         duplicateMatchCount: duplicateCount,
       };
     } catch (error) {
@@ -284,7 +314,32 @@ export class CertificatesService {
           tx,
         );
 
-        return created;
+        let notificationId: string | null = null;
+        if (
+          this.notificationDispatcher &&
+          (duplicateWarning ||
+            existing.submission.status === SubmissionStatus.CHANGES_REQUESTED ||
+            existing.submission.submissionVersion > 1)
+        ) {
+          const dispatch = await this.notificationDispatcher.notifyReviewersForCertificateEventTx(
+            tx,
+            {
+              institutionId: actor.institutionId,
+              submissionId: existing.submissionId,
+              enrollmentId: existing.submission.enrollmentId,
+              certificateId: created.id,
+              studentUserId: actor.userId,
+              studentName: existing.studentName ?? actor.email,
+              eventName: existing.submission.eventName,
+              originalFilename: created.originalFilename,
+              duplicateWarning,
+              isReplacement: true,
+            },
+          );
+          notificationId = dispatch.notificationId;
+        }
+
+        return { created, notificationId };
       });
     } catch (error) {
       await this.cleanupOrphanUpload(
@@ -297,6 +352,8 @@ export class CertificatesService {
       );
       throw error;
     }
+
+    await this.notificationDispatcher?.flushAfterCommit(replacement.notificationId);
 
     // Only pure unsubmitted DRAFT assets are safe to purge from object storage; submitted history keeps archived assets
     if (
@@ -312,7 +369,7 @@ export class CertificatesService {
     }
 
     return {
-      ...replacement,
+      ...replacement.created,
       replacedCertificateId: existing.id,
       duplicateMatchCount: duplicateCount,
     };
@@ -661,7 +718,7 @@ export class CertificatesService {
   private async loadOwnedEditableSubmission(actor: AuthenticatedUser, submissionId: string) {
     const studentProfile = await this.prisma.studentProfile.findFirst({
       where: { userId: actor.userId, institutionId: actor.institutionId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, user: { select: { fullName: true } } },
     });
     if (!studentProfile) {
       throw new ForbiddenException('Only students can manage certificates for their submissions');
@@ -686,13 +743,16 @@ export class CertificatesService {
       );
     }
 
-    return submission;
+    return {
+      ...submission,
+      studentName: studentProfile.user?.fullName ?? null,
+    };
   }
 
   private async loadOwnedEditableCertificate(actor: AuthenticatedUser, certificateId: string) {
     const studentProfile = await this.prisma.studentProfile.findFirst({
       where: { userId: actor.userId, institutionId: actor.institutionId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, user: { select: { fullName: true } } },
     });
     if (!studentProfile) {
       throw new ForbiddenException('Only students can modify their uploaded certificates');
@@ -721,7 +781,10 @@ export class CertificatesService {
       );
     }
 
-    return certificate;
+    return {
+      ...certificate,
+      studentName: studentProfile.user?.fullName ?? null,
+    };
   }
 
   private async cleanupOrphanUpload(
