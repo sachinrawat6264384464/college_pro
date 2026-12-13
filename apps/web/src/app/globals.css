@@ -130,27 +130,30 @@
   }
 }
 
-@keyframes liquidSweepFull {
+@keyframes liquidSweepToLeft {
   0% {
-    transform: scaleX(0.38);
-    opacity: 0.9;
-  }
-  45% {
-    transform: scaleX(1.06);
-    opacity: 1;
+    transform: translateX(62%);
   }
   100% {
-    transform: scaleX(0.38);
-    opacity: 0;
+    transform: translateX(-18%);
+  }
+}
+
+@keyframes liquidSweepToRight {
+  0% {
+    transform: translateX(-62%);
+  }
+  100% {
+    transform: translateX(18%);
   }
 }
 
 .animate-liquid-wave {
-  animation: liquidWaveUndulate 6s ease-in-out infinite;
+  animation: liquidWaveUndulate 5.5s ease-in-out infinite;
 }
 
 .animate-liquid-wave-left {
-  animation: liquidWaveUndulateLeft 6s ease-in-out infinite;
+  animation: liquidWaveUndulateLeft 5.5s ease-in-out infinite;
 }
 
 .animate-liquid-sphere {
@@ -173,8 +176,12 @@
   animation: liquidEnterFromLeft 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.animate-liquid-sweep {
-  animation: liquidSweepFull 0.52s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+.animate-liquid-sweep-left {
+  animation: liquidSweepToLeft 0.56s cubic-bezier(0.32, 0.04, 0.18, 1) forwards;
+}
+
+.animate-liquid-sweep-right {
+  animation: liquidSweepToRight 0.56s cubic-bezier(0.32, 0.04, 0.18, 1) forwards;
 }
 
 .liquid-auth-form label {
@@ -237,7 +244,8 @@
   .animate-liquid-droplet,
   .animate-liquid-enter-right,
   .animate-liquid-enter-left,
-  .animate-liquid-sweep {
+  .animate-liquid-sweep-left,
+  .animate-liquid-sweep-right {
     animation: none !important;
   }
 }

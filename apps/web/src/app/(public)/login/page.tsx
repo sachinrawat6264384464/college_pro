@@ -1,9 +1,20 @@
-import { Suspense } from 'react';
+'use client';
+
+import { Suspense, useState } from 'react';
 import { LoadingState } from '@/components/common/status-state';
-import { AuthShell } from '@/components/layout/auth-shell';
+import { AuthShell, type LiquidSweepDirection } from '@/components/layout/auth-shell';
 import { LoginForm } from '@/features/auth/components/login-form';
 
 export default function LoginPage() {
+  const [isSurging, setIsSurging] = useState(false);
+  const [sweepDirection, setSweepDirection] = useState<LiquidSweepDirection>(null);
+
+  const handleSignInSuccessSweep = () =>
+    new Promise<void>((resolve) => {
+      setSweepDirection('to-left');
+      setTimeout(resolve, 480);
+    });
+
   return (
     <AuthShell
       title="Sign in."
@@ -11,10 +22,15 @@ export default function LoginPage() {
       liquidSide="right"
       heroTitle={'Hello,\nscholar.'}
       heroSubtitle="Your campus achievements start here."
+      isSurging={isSurging}
+      sweepDirection={sweepDirection}
       footer="College Management System • Enterprise Edition"
     >
       <Suspense fallback={<LoadingState rows={3} />}>
-        <LoginForm />
+        <LoginForm
+          onSignInPendingChange={setIsSurging}
+          onSignInSuccessSweep={handleSignInSuccessSweep}
+        />
       </Suspense>
     </AuthShell>
   );

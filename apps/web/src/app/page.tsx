@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { LoadingState } from '@/components/common/status-state';
-import { AuthShell } from '@/components/layout/auth-shell';
+import { AuthShell, type LiquidSweepDirection } from '@/components/layout/auth-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form';
@@ -15,7 +15,8 @@ export default function HomePage() {
   const status = useAuthStore((state) => state.status);
   const user = useAuthStore((state) => state.user);
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
-  const [isSweeping, setIsSweeping] = useState(false);
+  const [isSurging, setIsSurging] = useState(false);
+  const [sweepDirection, setSweepDirection] = useState<LiquidSweepDirection>(null);
   const sweepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -31,16 +32,22 @@ export default function HomePage() {
     if (sweepTimerRef.current) clearTimeout(sweepTimerRef.current);
     if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
 
-    setIsSweeping(true);
+    setSweepDirection(nextMode === 'forgot' ? 'to-left' : 'to-right');
     swapTimerRef.current = setTimeout(() => {
       setMode(nextMode);
-    }, 230);
+    }, 260);
     sweepTimerRef.current = setTimeout(() => {
-      setIsSweeping(false);
-    }, 520);
+      setSweepDirection(null);
+    }, 560);
   };
 
-  if (status === 'authenticated' && user) {
+  const handleSignInSuccessSweep = () =>
+    new Promise<void>((resolve) => {
+      setSweepDirection('to-left');
+      setTimeout(resolve, 480);
+    });
+
+  if (status === 'authenticated' && user && sweepDirection !== 'to-left') {
     return (
       <AuthShell
         title="Welcome back."
@@ -81,12 +88,17 @@ export default function HomePage() {
           ? 'Your campus achievements start here.'
           : 'Sign in or recover your institutional credentials.'
       }
-      isSweeping={isSweeping}
+      isSurging={isSurging}
+      sweepDirection={sweepDirection}
       footer="College Management System • Enterprise Edition"
     >
       {mode === 'login' ? (
         <Suspense fallback={<LoadingState rows={3} />}>
-          <LoginForm onForgotPasswordClick={() => triggerLiquidMode('forgot')} />
+          <LoginForm
+            onForgotPasswordClick={() => triggerLiquidMode('forgot')}
+            onSignInPendingChange={setIsSurging}
+            onSignInSuccessSweep={handleSignInSuccessSweep}
+          />
         </Suspense>
       ) : (
         <ForgotPasswordForm onBackToSignInClick={() => triggerLiquidMode('login')} />

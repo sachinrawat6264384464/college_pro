@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -18,8 +18,12 @@ import { toast } from '@/stores/toast-store';
 
 export function LoginForm({
   onForgotPasswordClick,
+  onSignInPendingChange,
+  onSignInSuccessSweep,
 }: {
   onForgotPasswordClick?: () => void;
+  onSignInPendingChange?: (pending: boolean) => void;
+  onSignInSuccessSweep?: () => Promise<void>;
 } = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -29,6 +33,7 @@ export function LoginForm({
 
   const [showPassword, setShowPassword] = useState(false);
   const [showInstitutionCode, setShowInstitutionCode] = useState(false);
+  const holdingForSweepRef = useRef(false);
 
   const nextPath = getSafeRedirectPath(searchParams.get('next'), '/dashboard');
   const reason = searchParams.get('reason');
@@ -48,19 +53,27 @@ export function LoginForm({
   });
 
   useEffect(() => {
-    if (status === 'authenticated') {
+    if (status === 'authenticated' && !holdingForSweepRef.current) {
       router.replace(nextPath);
     }
   }, [nextPath, router, status]);
 
   const onSubmit = async (values: LoginFormValues) => {
     clearExpiredMessage();
+    onSignInPendingChange?.(true);
+    holdingForSweepRef.current = Boolean(onSignInSuccessSweep);
     try {
       await loginMutation.mutateAsync(values);
       toast.success('Signed in', 'Welcome back to CampusCore.');
+      if (onSignInSuccessSweep) {
+        await onSignInSuccessSweep();
+      }
       router.replace(nextPath);
     } catch {
+      holdingForSweepRef.current = false;
       // Handled inline via loginMutation.error
+    } finally {
+      onSignInPendingChange?.(false);
     }
   };
 
