@@ -11,15 +11,26 @@ import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { EnrollmentStatus, RoleCode, SemesterStatus, StudentStatus } from '@cms/shared';
+import {
+  AchievementLevel,
+  CertificateVerificationStatus,
+  EnrollmentStatus,
+  RoleCode,
+  SemesterStatus,
+  StudentStatus,
+  SubmissionStatus,
+} from '@cms/shared';
 import { AppModule } from '../src/app.module';
 import type { AuthenticatedUser } from '../src/core/auth/auth-context.interface';
 import { GlobalExceptionFilter } from '../src/core/filters/http-exception.filter';
 import { ResponseInterceptor } from '../src/core/interceptors/response.interceptor';
 import { PrismaService } from '../src/core/prisma/prisma.service';
 import { AcademicService } from '../src/modules/academic/academic.service';
+import { AchievementsService } from '../src/modules/achievements/achievements.service';
 import { hashPassword } from '../src/modules/auth/utils/auth-crypto.util';
 import { ScopeResolverService } from '../src/modules/authorization/scope-resolver.service';
+import { CertificateStorageService } from '../src/modules/certificates/certificate-storage.service';
+import { CertificatesService } from '../src/modules/certificates/certificates.service';
 import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
 import { BulkImportService } from '../src/modules/students/bulk-import.service';
 import { StudentsService } from '../src/modules/students/students.service';
@@ -34,6 +45,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
   let studentsService!: StudentsService;
   let bulkImportService!: BulkImportService;
   let scopeResolver!: ScopeResolverService;
+  let achievementsService!: AchievementsService;
+  let certificatesService!: CertificatesService;
 
   const runSuffix = randomUUID().slice(0, 8).toUpperCase();
   let institutionId = '';
@@ -65,6 +78,20 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     });
     const testInstIds = testInsts.map((i) => i.id);
     if (testInstIds.length === 0) return;
+
+    // Wave 0: certificates, reviews, status history, submissions, achievement catalog & categories
+    await Promise.all([
+      prisma.certificate.deleteMany({ where: { institutionId: { in: testInstIds } } }),
+      prisma.achievementReview.deleteMany({
+        where: { submission: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.achievementStatusHistory.deleteMany({
+        where: { submission: { institutionId: { in: testInstIds } } },
+      }),
+    ]);
+    await prisma.achievementSubmission.deleteMany({ where: { institutionId: { in: testInstIds } } });
+    await prisma.achievement.deleteMany({ where: { institutionId: { in: testInstIds } } });
+    await prisma.achievementCategory.deleteMany({ where: { institutionId: { in: testInstIds } } });
 
     // Wave 1: independent leaf logs, auth tokens, enrollments & coordinator assignments
     await Promise.all([
@@ -112,9 +139,25 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
   }
 
   beforeAll(async () => {
+    const mockStorage: CertificateStorageService = {
+      isConfigured: () => true,
+      upload: async (input) => ({
+        publicId: `${input.folder}/${input.publicId}.${input.extension}`,
+        resourceType: input.resourceType,
+        deliveryType: 'authenticated',
+        bytes: input.buffer.length,
+      }),
+      delete: async () => undefined,
+      createSignedAccessUrl: (input) =>
+        `https://api.cloudinary.com/v1_1/test/${input.resourceType}/download?public_id=${encodeURIComponent(input.publicId)}&expires_at=${input.expiresAtUnix}&signature=test-sig`,
+    };
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(CertificateStorageService)
+      .useValue(mockStorage)
+      .compile();
 
     app = moduleFixture.createNestApplication();
     app.use(cookieParser());
@@ -134,6 +177,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     studentsService = app.get(StudentsService);
     bulkImportService = app.get(BulkImportService);
     scopeResolver = app.get(ScopeResolverService);
+    achievementsService = app.get(AchievementsService);
+    certificatesService = app.get(CertificatesService);
 
     await cleanupTestInstitutions();
 
@@ -533,5 +578,120 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
 
     const auditCount = await prisma.auditLog.count({ where: { institutionId } });
     expect(auditCount).toBeGreaterThanOrEqual(10);
+  });
+
+  it('8. verifies achievement submission, duplicate SHA-256 certificates, archival replacement, and live scope checks on Neon', async () => {
+    await prisma.semester.update({
+      where: { id: sem2Id },
+      data: {
+        status: SemesterStatus.ACTIVE,
+        submissionDeadline: new Date(Date.now() + 86_400_000),
+      },
+    });
+
+    const category = await achievementsService.createCategory(
+      adminActor,
+      {
+        code: `HACK_${runSuffix}`,
+        name: 'Hackathons',
+        requiresCertificate: true,
+        maxPoints: 50,
+      },
+      {},
+    );
+
+    const stuAProfile = await prisma.studentProfile.findUniqueOrThrow({
+      where: { id: studentAId },
+      select: { userId: true },
+    });
+    const stuActor: AuthenticatedUser = {
+      userId: stuAProfile.userId,
+      institutionId,
+      email: studentAEmail,
+      sessionId: 'neon-test-stu-session',
+      roles: [RoleCode.STUDENT],
+    };
+
+    const sub = await achievementsService.createSubmission(
+      stuActor,
+      {
+        categoryId: category.id,
+        eventName: 'National Neon Hackathon',
+        organizerName: 'IEEE',
+        level: AchievementLevel.NATIONAL,
+        achievementDate: '2026-10-15',
+        submitNow: false,
+      },
+      {},
+    );
+    expect(sub.status).toBe(SubmissionStatus.DRAFT);
+
+    const pdfBytes = Buffer.from(`%PDF-1.7\n%NeonCert-${runSuffix}\n`);
+    const cert1 = await certificatesService.uploadForSubmission(
+      stuActor,
+      sub.id,
+      { originalname: 'cert1.pdf', mimetype: 'application/pdf', buffer: pdfBytes },
+      {},
+    );
+    expect(cert1.duplicateWarning).toBe(false);
+    expect(cert1.verificationStatus).toBe(CertificateVerificationStatus.PENDING);
+
+    // Second submission uploading the same file verifies non-unique SHA-256 duplicate index + warning
+    const sub2 = await achievementsService.createSubmission(
+      stuActor,
+      {
+        categoryId: category.id,
+        eventName: 'National Neon Hackathon Part 2',
+        organizerName: 'IEEE',
+        level: AchievementLevel.NATIONAL,
+        achievementDate: '2026-10-16',
+        submitNow: false,
+      },
+      {},
+    );
+    const cert2 = await certificatesService.uploadForSubmission(
+      stuActor,
+      sub2.id,
+      { originalname: 'cert2.pdf', mimetype: 'application/pdf', buffer: pdfBytes },
+      {},
+    );
+    expect(cert2.duplicateWarning).toBe(true);
+    expect(cert2.verificationStatus).toBe(CertificateVerificationStatus.FLAGGED_DUPLICATE);
+    expect(cert2.duplicateMatchCount).toBe(1);
+
+    // Replace cert1 -> archives cert1 non-destructively and links replacement
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02]);
+    const replaced = await certificatesService.replaceCertificate(
+      stuActor,
+      cert1.id,
+      { originalname: 'updated.png', mimetype: 'image/png', buffer: pngBytes },
+      {},
+    );
+    expect(replaced.replacedCertificateId).toBe(cert1.id);
+
+    const archivedOld = await prisma.certificate.findUniqueOrThrow({ where: { id: cert1.id } });
+    expect(archivedOld.verificationStatus).toBe(CertificateVerificationStatus.ARCHIVED);
+    expect(archivedOld.archivedAt).toBeTruthy();
+
+    // Submit original submission now that active replacement certificate is attached
+    const submitted = await achievementsService.submitSubmission(stuActor, sub.id, {});
+    expect(submitted.status).toBe(SubmissionStatus.SUBMITTED);
+
+    // Verify ScopeResolverService grants Coordinator read on certificateId inside their section
+    const coordScope = await scopeResolver.resolveForUser({
+      userId: coordUserId,
+      institutionId,
+      email: coordEmail,
+      sessionId: 'neon-coord-sess',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    });
+    await expect(
+      scopeResolver.verifyTargetAccess(
+        coordScope,
+        { certificateId: replaced.id },
+        { accessType: 'READ', allowCoordinatorRead: true },
+        'READ',
+      ),
+    ).resolves.toBeUndefined();
   });
 });

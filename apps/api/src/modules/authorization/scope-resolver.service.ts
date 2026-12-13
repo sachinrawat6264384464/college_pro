@@ -184,6 +184,7 @@ export class ScopeResolverService {
       hints.studentId ||
         hints.userId ||
         hints.submissionId ||
+        hints.certificateId ||
         hints.sectionId ||
         hints.branchId ||
         hints.programId ||
@@ -229,6 +230,23 @@ export class ScopeResolverService {
             select: { studentId: true },
           });
           if (ownSubmission && ownSubmission.studentId === scope.studentProfileId) {
+            return;
+          }
+          // Fall through only if caller also holds non-student scoped roles; pure Student will be denied below
+        } else if (hints.certificateId !== undefined) {
+          const ownCert = await this.prisma.certificate.findFirst({
+            where: {
+              id: hints.certificateId,
+              institutionId: scope.institutionId,
+              deletedAt: null,
+            },
+            select: {
+              submission: {
+                select: { studentId: true },
+              },
+            },
+          });
+          if (ownCert && ownCert.submission.studentId === scope.studentProfileId) {
             return;
           }
           // Fall through only if caller also holds non-student scoped roles; pure Student will be denied below
@@ -379,6 +397,46 @@ export class ScopeResolverService {
     institutionId: string,
     hints: ScopeTargetHints,
   ): Promise<AcademicTargetCoords[]> {
+    if (hints.certificateId) {
+      const certificate = await this.prisma.certificate.findFirst({
+        where: {
+          id: hints.certificateId,
+          institutionId,
+          deletedAt: null,
+        },
+        include: {
+          submission: {
+            include: {
+              enrollment: {
+                include: {
+                  branch: {
+                    include: {
+                      program: {
+                        select: { departmentId: true },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!certificate || certificate.submission.deletedAt !== null) {
+        throw new ForbiddenException('Target certificate is outside your institution or unavailable');
+      }
+
+      return [
+        {
+          departmentId: certificate.submission.enrollment.branch.program.departmentId,
+          branchId: certificate.submission.enrollment.branchId,
+          academicYearId: certificate.submission.enrollment.academicYearId,
+          sectionId: certificate.submission.enrollment.sectionId,
+        },
+      ];
+    }
+
     if (hints.submissionId) {
       const submission = await this.prisma.achievementSubmission.findFirst({
         where: {

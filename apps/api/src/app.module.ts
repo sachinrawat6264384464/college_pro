@@ -11,6 +11,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
 import { AuthorizationModule } from './modules/authorization/authorization.module';
 import { RolesGuard } from './modules/authorization/guards/roles.guard';
+import { CertificatesModule } from './modules/certificates/certificates.module';
 import { CoordinatorsModule } from './modules/coordinators/coordinators.module';
 import { HealthModule } from './modules/health/health.module';
 import { MailModule } from './modules/mail/mail.module';
@@ -39,6 +40,7 @@ import { UsersModule } from './modules/users/users.module';
     CoordinatorsModule,
     StudentsModule,
     AchievementsModule,
+    CertificatesModule,
     HealthModule,
   ],
   providers: [

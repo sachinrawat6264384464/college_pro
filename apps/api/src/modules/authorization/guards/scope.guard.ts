@@ -131,6 +131,7 @@ export class ScopeGuard implements CanActivate {
       studentId: pickParamValue(sources, paramMap.studentId ?? 'studentId'),
       userId: pickParamValue(sources, paramMap.userId ?? 'userId'),
       submissionId: pickParamValue(sources, paramMap.submissionId ?? 'submissionId'),
+      certificateId: pickParamValue(sources, paramMap.certificateId ?? 'certificateId'),
     };
   }
 }

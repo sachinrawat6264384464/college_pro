@@ -15,6 +15,14 @@ export const envSchema = z
     CLOUDINARY_CLOUD_NAME: z.string().optional(),
     CLOUDINARY_API_KEY: z.string().optional(),
     CLOUDINARY_API_SECRET: z.string().optional(),
+    CLOUDINARY_UPLOAD_FOLDER: z.string().default('cms/certificates'),
+    CLOUDINARY_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(10).max(3600).default(120),
+    CERTIFICATE_MAX_FILE_BYTES: z.coerce
+      .number()
+      .int()
+      .positive()
+      .max(20 * 1024 * 1024)
+      .default(5 * 1024 * 1024),
     MAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().int().positive().default(587),
@@ -39,6 +47,21 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['SMTP_USER'],
         message: 'SMTP_USER and SMTP_PASS must both be provided together when using SMTP auth',
+      });
+    }
+    const cloudValues = [
+      data.CLOUDINARY_CLOUD_NAME?.trim(),
+      data.CLOUDINARY_API_KEY?.trim(),
+      data.CLOUDINARY_API_SECRET?.trim(),
+    ];
+    const hasAnyCloud = cloudValues.some((v) => Boolean(v));
+    const hasAllCloud = cloudValues.every((v) => Boolean(v));
+    if (hasAnyCloud && !hasAllCloud) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message:
+          'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET must all be set together',
       });
     }
   });

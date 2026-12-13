@@ -55,4 +55,18 @@ describe('validateEnv (mail configuration)', () => {
     });
     expect(secure.SMTP_SECURE).toBe(true);
   });
+
+  it('defaults Cloudinary and certificate limits cleanly and rejects partial Cloudinary config', () => {
+    const defaults = validateEnv(baseValidEnv);
+    expect(defaults.CLOUDINARY_UPLOAD_FOLDER).toBe('cms/certificates');
+    expect(defaults.CLOUDINARY_SIGNED_URL_TTL_SECONDS).toBe(120);
+    expect(defaults.CERTIFICATE_MAX_FILE_BYTES).toBe(5 * 1024 * 1024);
+
+    expect(() =>
+      validateEnv({
+        ...baseValidEnv,
+        CLOUDINARY_CLOUD_NAME: 'my-cloud',
+      }),
+    ).toThrow(/CLOUDINARY_CLOUD_NAME/);
+  });
 });
