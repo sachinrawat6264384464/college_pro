@@ -15,6 +15,7 @@ import { CertificatesModule } from './modules/certificates/certificates.module';
 import { CoordinatorsModule } from './modules/coordinators/coordinators.module';
 import { HealthModule } from './modules/health/health.module';
 import { MailModule } from './modules/mail/mail.module';
+import { ReviewsModule } from './modules/reviews/reviews.module';
 import { StudentsModule } from './modules/students/students.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -41,6 +42,7 @@ import { UsersModule } from './modules/users/users.module';
     StudentsModule,
     AchievementsModule,
     CertificatesModule,
+    ReviewsModule,
     HealthModule,
   ],
   providers: [

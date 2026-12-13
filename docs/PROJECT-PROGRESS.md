@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 4 — Module 2 (`CertificatesModule`)** — Completed & Verified (Awaiting Approval Gate before Phase 4 Module 3 `Approval Workflow`)
+- **Phase 4 — Module 3 (`ReviewsModule` / Approval Workflow)** — Completed & Verified (Awaiting Approval Gate before Phase 4 Module 4 `Notifications & Announcements`)
 
 ## Completed Phases & Modules
 
@@ -16,8 +16,9 @@
 | **Phase 3 — Step 5** | **Core Management** (`UsersModule`, `AcademicModule`, `CoordinatorsModule`, `StudentsModule`, `BulkImportService`, `0001_init` migration) | **Completed (Provisionally Approved)** | Unit (53/53), E2E (23/23), and workspace builds passing. |
 | **Phase 3 — Neon Verification** | **Neon PostgreSQL Live Integration** (`0001_init` deployed, 7 roles seeded, zero drift, transaction optimizations, live DB integration suite) | **Completed (Approved)** | Approved by user. |
 | **Phase 4 — Module 1** | **Achievement Management** (`AchievementsModule`, `submission-deadline.util`, `submissionId` scope isolation in `ScopeResolverService` & `ScopeGuard`) | **Completed (Approved)** | Approved by user. |
-| **Phase 4 — Module 2** | **Certificate Management** (`CertificatesModule`, `CloudinaryCertificateStorageService`, magic-byte/MIME/extension validation, SHA-256 duplicate warnings, signed delivery URLs, `certificateId` scope isolation) | **Completed (In Approval Gate)** | Workspace typecheck/lint/build passed; unit tests (77/77), E2E tests (28/28), and live Neon DB tests (`test:db` 8/8) passed. Real Cloudinary live upload pending credentials. Waiting approval before Module 3 (`Approval Workflow`). |
-| **Phase 4 — Modules 3–4** | **Approval Workflow, Notifications & Announcements** | **Pending** | Queued sequentially behind Module 2 approval gate. |
+| **Phase 4 — Module 2** | **Certificate Management** (`CertificatesModule`, `CloudinaryCertificateStorageService`, magic-byte/MIME/extension validation, SHA-256 duplicate warnings, signed delivery URLs, `certificateId` scope isolation) | **Completed (Approved)** | Approved by user. |
+| **Phase 4 — Module 3** | **Approval Workflow** (`ReviewsModule`, `approval-workflow.util`, scoped review queue, duplicate SHA-256 visibility, compare-and-set optimistic concurrency lock, Coordinator decisions, Admin override with mandatory `overrideReason`, HOD read-only) | **Completed (In Approval Gate)** | Workspace typecheck/lint/build passed; unit tests (85/85), E2E tests (30/30), and live Neon DB concurrency/workflow tests (`test:db` 9/9) passed. Waiting approval before Module 4 (`Notifications & Announcements`). |
+| **Phase 4 — Module 4** | **Notifications & Announcements** | **Pending** | Queued sequentially behind Module 3 approval gate. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.

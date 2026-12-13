@@ -31,6 +31,8 @@ import { hashPassword } from '../src/modules/auth/utils/auth-crypto.util';
 import { ScopeResolverService } from '../src/modules/authorization/scope-resolver.service';
 import { CertificateStorageService } from '../src/modules/certificates/certificate-storage.service';
 import { CertificatesService } from '../src/modules/certificates/certificates.service';
+import { OverrideDecisionStatus } from '../src/modules/reviews/dto/reviews.dto';
+import { ReviewsService } from '../src/modules/reviews/reviews.service';
 import { CoordinatorsService } from '../src/modules/coordinators/coordinators.service';
 import { BulkImportService } from '../src/modules/students/bulk-import.service';
 import { StudentsService } from '../src/modules/students/students.service';
@@ -47,11 +49,13 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
   let scopeResolver!: ScopeResolverService;
   let achievementsService!: AchievementsService;
   let certificatesService!: CertificatesService;
+  let reviewsService!: ReviewsService;
 
   const runSuffix = randomUUID().slice(0, 8).toUpperCase();
   let institutionId = '';
   let superActor!: AuthenticatedUser;
   let adminActor!: AuthenticatedUser;
+  let submittedSubId = '';
 
   // Shared entities across ordered integration checks
   let hodUserId = '';
@@ -179,6 +183,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     scopeResolver = app.get(ScopeResolverService);
     achievementsService = app.get(AchievementsService);
     certificatesService = app.get(CertificatesService);
+    reviewsService = app.get(ReviewsService);
 
     await cleanupTestInstitutions();
 
@@ -676,6 +681,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     // Submit original submission now that active replacement certificate is attached
     const submitted = await achievementsService.submitSubmission(stuActor, sub.id, {});
     expect(submitted.status).toBe(SubmissionStatus.SUBMITTED);
+    submittedSubId = submitted.id;
 
     // Verify ScopeResolverService grants Coordinator read on certificateId inside their section
     const coordScope = await scopeResolver.resolveForUser({
@@ -693,5 +699,122 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
         'READ',
       ),
     ).resolves.toBeUndefined();
+  });
+
+  it('9. verifies transactional Coordinator review, CHANGES_REQUESTED resubmission v2, Postgres race lock, and Admin override on Neon', async () => {
+    const coordActor: AuthenticatedUser = {
+      userId: coordUserId,
+      institutionId,
+      email: coordEmail,
+      sessionId: 'neon-coord-sess',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    };
+
+    // 1. Coordinator sees submitted item in queue & starts review
+    const queue = await reviewsService.listQueue(
+      await scopeResolver.resolveForUser(coordActor),
+      { page: 1, limit: 20 } as never,
+    );
+    expect(queue.items.some((i) => i.id === submittedSubId)).toBe(true);
+
+    const started = await reviewsService.startReview(coordActor, submittedSubId, {});
+    expect(started.status).toBe(SubmissionStatus.UNDER_REVIEW);
+
+    // 2. Request changes -> CHANGES_REQUESTED
+    const reqChanges = await reviewsService.decideByCoordinator(
+      coordActor,
+      submittedSubId,
+      SubmissionStatus.CHANGES_REQUESTED,
+      'Please add award rank details',
+      {},
+    );
+    expect(reqChanges.status).toBe(SubmissionStatus.CHANGES_REQUESTED);
+
+    // 3. Student edits & resubmits -> version 2
+    const stuAProfile = await prisma.studentProfile.findUniqueOrThrow({
+      where: { id: studentAId },
+      select: { userId: true },
+    });
+    const stuActor: AuthenticatedUser = {
+      userId: stuAProfile.userId,
+      institutionId,
+      email: studentAEmail,
+      sessionId: 'neon-test-stu-session',
+      roles: [RoleCode.STUDENT],
+    };
+
+    await achievementsService.updateSubmission(
+      stuActor,
+      submittedSubId,
+      { positionOrAward: '1st Place' },
+      {},
+    );
+    const resubmitted = await achievementsService.submitSubmission(stuActor, submittedSubId, {});
+    expect(resubmitted.status).toBe(SubmissionStatus.SUBMITTED);
+    expect(resubmitted.submissionVersion).toBe(2);
+
+    // 4. Real PostgreSQL concurrency test: simultaneous approve & reject -> exactly 1 succeeds, 1 throws ConflictException
+    const [r1, r2] = await Promise.allSettled([
+      reviewsService.decideByCoordinator(
+        coordActor,
+        submittedSubId,
+        SubmissionStatus.APPROVED,
+        'Concurrent approve',
+        {},
+      ),
+      reviewsService.decideByCoordinator(
+        coordActor,
+        submittedSubId,
+        SubmissionStatus.REJECTED,
+        'Concurrent reject',
+        {},
+      ),
+    ]);
+
+    const fulfilled = [r1, r2].filter((r) => r.status === 'fulfilled');
+    const rejected = [r1, r2].filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(ConflictException);
+
+    // 5. College Admin overrides winner to the opposite status with mandatory overrideReason
+    const winnerStatus = (fulfilled[0] as PromiseFulfilledResult<{ status: string }>).value.status;
+    const overrideTarget =
+      winnerStatus === SubmissionStatus.APPROVED
+        ? OverrideDecisionStatus.REJECTED
+        : OverrideDecisionStatus.APPROVED;
+    const expectedSubStatus =
+      overrideTarget === OverrideDecisionStatus.REJECTED
+        ? SubmissionStatus.REJECTED
+        : SubmissionStatus.APPROVED;
+    const expectedCertStatus =
+      overrideTarget === OverrideDecisionStatus.REJECTED
+        ? CertificateVerificationStatus.REJECTED
+        : CertificateVerificationStatus.VERIFIED;
+
+    const overridden = await reviewsService.overrideByAdmin(
+      adminActor,
+      submittedSubId,
+      {
+        decision: overrideTarget,
+        overrideReason: 'Verified event audit record with organizer and dean',
+        remarks: 'Overridden following institutional verification',
+      },
+      {},
+    );
+    expect(overridden.status).toBe(expectedSubStatus);
+    expect(overridden.reviews).toHaveLength(3);
+    expect(overridden.reviews.some((r) => r.isAdminOverride)).toBe(true);
+    expect(overridden.statusHistory.length).toBeGreaterThanOrEqual(6);
+
+    const syncedCertCount = await prisma.certificate.count({
+      where: {
+        submissionId: submittedSubId,
+        deletedAt: null,
+        archivedAt: null,
+        verificationStatus: expectedCertStatus,
+      },
+    });
+    expect(syncedCertCount).toBe(1);
   });
 });
