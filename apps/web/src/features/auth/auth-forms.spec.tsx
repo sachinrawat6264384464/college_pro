@@ -92,6 +92,50 @@ describe('Auth Forms & Route Protection', () => {
     expect(replaceMock).toHaveBeenCalledWith('/dashboard');
   });
 
+  it('remembers email safely without storing passwords or tokens when opt-in checkbox is enabled', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: {
+          accessToken: 'jwt-in-memory-token',
+          expiresIn: '15m',
+          user: {
+            id: 'stu-1',
+            institutionId: 'inst-1',
+            email: 'student@college.edu',
+            fullName: 'Student One',
+            phone: null,
+            avatarUrl: null,
+            roles: [RoleCode.STUDENT],
+            lastLoginAt: null,
+          },
+        },
+      }),
+    );
+
+    const { unmount } = renderWithQuery(<LoginForm />);
+    await user.type(screen.getByLabelText(/Institutional Email/), 'student@college.edu');
+    await user.type(screen.getByLabelText(/^Password/), 'StrongPass!1');
+    await user.click(screen.getByLabelText(/Save email & password in browser/i));
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(useAuthStore.getState().status).toBe('authenticated');
+    });
+
+    expect(window.localStorage.getItem('cms_remembered_email')).toBe('student@college.edu');
+    expect(JSON.stringify(window.localStorage)).not.toContain('StrongPass!1');
+    expect(JSON.stringify(window.localStorage)).not.toContain('jwt-in-memory-token');
+
+    unmount();
+    useAuthStore.getState().clearSession(null);
+    renderWithQuery(<LoginForm />);
+    expect(screen.getByLabelText(/Institutional Email/)).toHaveValue('student@college.edu');
+    expect(screen.getByLabelText(/Save email & password in browser/i)).toBeChecked();
+  });
+
   it('handles forgot-password enumeration-safe feedback and reset-password strong validation', async () => {
     const user = userEvent.setup();
 

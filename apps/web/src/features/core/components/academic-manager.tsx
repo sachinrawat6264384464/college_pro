@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { RoleCode, SemesterStatus } from '@cms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Lock, Plus, Settings2 } from 'lucide-react';
+import { Building2, CalendarClock, GitBranch, Layers, Lock, Plus, Settings2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { PageHeader } from '@/components/common/page-header';
+import { StatCard } from '@/components/common/stat-card';
 import { SemesterStatusBadge } from '@/components/common/status-badge';
 import { ConfirmDialog } from '@/components/common/status-state';
 import { DataTable, type DataTableColumn } from '@/components/data-table/data-table';
@@ -272,6 +273,9 @@ export function AcademicManager() {
     { key: 'address', header: 'Address', render: (r) => r.address || '—' },
   ];
 
+  const semestersList = semestersQuery.data?.items ?? [];
+  const activeSemestersCount = semestersList.filter((s) => s.status === SemesterStatus.ACTIVE).length;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -281,8 +285,43 @@ export function AcademicManager() {
         actions={!canManageAcademic ? <Badge variant="outline">Read-Only Access</Badge> : undefined}
       />
 
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Active Semesters"
+          value={semestersQuery.isLoading ? '—' : activeSemestersCount}
+          helper={`${semestersQuery.data?.meta.total ?? semestersList.length} total terms`}
+          icon={<CalendarClock className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Programs & Branches"
+          value={
+            programsQuery.isLoading || branchesQuery.isLoading
+              ? '—'
+              : `${programsQuery.data?.meta.total ?? 0} / ${branchesQuery.data?.meta.total ?? 0}`
+          }
+          helper="Active degree tracks"
+          icon={<GitBranch className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Sections"
+          value={sectionsQuery.isLoading ? '—' : sectionsQuery.data?.meta.total ?? 0}
+          helper="Student cohorts"
+          icon={<Layers className="h-4 w-4" />}
+        />
+        <StatCard
+          label="Years & Campuses"
+          value={
+            yearsQuery.isLoading || campusesQuery.isLoading
+              ? '—'
+              : `${yearsQuery.data?.meta.total ?? 0} / ${campusesQuery.data?.meta.total ?? 0}`
+          }
+          helper="Configured sessions & sites"
+          icon={<Building2 className="h-4 w-4" />}
+        />
+      </div>
+
       <Tabs defaultValue="semesters" className="space-y-4">
-        <TabsList className="flex h-auto flex-wrap justify-start gap-1">
+        <TabsList className="flex h-auto flex-wrap justify-start gap-1 rounded-xl border bg-card p-1.5 shadow-sm">
           <TabsTrigger value="semesters">Semesters & Deadlines</TabsTrigger>
           <TabsTrigger value="programs">Programs & Branches</TabsTrigger>
           <TabsTrigger value="sections">Sections</TabsTrigger>
@@ -301,12 +340,13 @@ export function AcademicManager() {
           ) : null}
           <DataTable
             columns={semesterColumns}
-            data={semestersQuery.data?.items ?? []}
+            data={semestersList}
             rowKey={(r) => r.id}
             isLoading={semestersQuery.isLoading}
             errorMessage={
               semestersQuery.error ? getFriendlyErrorMessage(semestersQuery.error) : null
             }
+            onRetry={() => void semestersQuery.refetch()}
           />
         </TabsContent>
 
@@ -326,6 +366,10 @@ export function AcademicManager() {
               data={programsQuery.data?.items ?? []}
               rowKey={(r) => r.id}
               isLoading={programsQuery.isLoading}
+              errorMessage={
+                programsQuery.error ? getFriendlyErrorMessage(programsQuery.error) : null
+              }
+              onRetry={() => void programsQuery.refetch()}
             />
           </div>
 
@@ -344,6 +388,10 @@ export function AcademicManager() {
               data={branchesQuery.data?.items ?? []}
               rowKey={(r) => r.id}
               isLoading={branchesQuery.isLoading}
+              errorMessage={
+                branchesQuery.error ? getFriendlyErrorMessage(branchesQuery.error) : null
+              }
+              onRetry={() => void branchesQuery.refetch()}
             />
           </div>
         </TabsContent>
@@ -362,6 +410,10 @@ export function AcademicManager() {
             data={sectionsQuery.data?.items ?? []}
             rowKey={(r) => r.id}
             isLoading={sectionsQuery.isLoading}
+            errorMessage={
+              sectionsQuery.error ? getFriendlyErrorMessage(sectionsQuery.error) : null
+            }
+            onRetry={() => void sectionsQuery.refetch()}
           />
         </TabsContent>
 
@@ -379,6 +431,8 @@ export function AcademicManager() {
             data={yearsQuery.data?.items ?? []}
             rowKey={(r) => r.id}
             isLoading={yearsQuery.isLoading}
+            errorMessage={yearsQuery.error ? getFriendlyErrorMessage(yearsQuery.error) : null}
+            onRetry={() => void yearsQuery.refetch()}
           />
         </TabsContent>
 
@@ -396,6 +450,10 @@ export function AcademicManager() {
             data={campusesQuery.data?.items ?? []}
             rowKey={(r) => r.id}
             isLoading={campusesQuery.isLoading}
+            errorMessage={
+              campusesQuery.error ? getFriendlyErrorMessage(campusesQuery.error) : null
+            }
+            onRetry={() => void campusesQuery.refetch()}
           />
         </TabsContent>
       </Tabs>

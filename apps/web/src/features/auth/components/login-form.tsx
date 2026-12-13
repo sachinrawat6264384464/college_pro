@@ -17,6 +17,19 @@ import { useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
 import { useUiStore } from '@/stores/ui-store';
 
+const SAVED_EMAIL_KEY = 'cms_remembered_email';
+
+interface PasswordCredentialConstructor {
+  new (init: { id: string; password: string; name?: string }): Credential;
+}
+
+function getPasswordCredentialConstructor(): PasswordCredentialConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const ctor = (window as unknown as { PasswordCredential?: PasswordCredentialConstructor })
+    .PasswordCredential;
+  return typeof ctor === 'function' ? ctor : null;
+}
+
 export function LoginForm({
   onForgotPasswordClick,
   onSignInPendingChange,
@@ -34,6 +47,7 @@ export function LoginForm({
 
   const [showPassword, setShowPassword] = useState(false);
   const [showInstitutionCode, setShowInstitutionCode] = useState(false);
+  const [saveCredentials, setSaveCredentials] = useState(false);
   const holdingForSweepRef = useRef(false);
 
   const nextPath = getSafeRedirectPath(searchParams.get('next'), '/dashboard');
@@ -43,6 +57,7 @@ export function LoginForm({
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -58,6 +73,19 @@ export function LoginForm({
   }, [nextPath, router]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const remembered = window.localStorage.getItem(SAVED_EMAIL_KEY);
+      if (remembered) {
+        setValue('email', remembered);
+        setSaveCredentials(true);
+      }
+    } catch {
+      // Ignore storage access errors in restricted browsers
+    }
+  }, [setValue]);
+
+  useEffect(() => {
     if (status === 'authenticated' && !holdingForSweepRef.current) {
       router.replace(nextPath);
     }
@@ -68,7 +96,29 @@ export function LoginForm({
     onSignInPendingChange?.(true);
     holdingForSweepRef.current = Boolean(onSignInSuccessSweep);
     try {
-      await loginMutation.mutateAsync(values);
+      const authResult = await loginMutation.mutateAsync(values);
+
+      if (typeof window !== 'undefined') {
+        try {
+          if (saveCredentials) {
+            window.localStorage.setItem(SAVED_EMAIL_KEY, values.email);
+            const PasswordCredentialCtor = getPasswordCredentialConstructor();
+            if (PasswordCredentialCtor && navigator.credentials?.store) {
+              const cred = new PasswordCredentialCtor({
+                id: values.email,
+                password: values.password,
+                name: authResult.user.fullName,
+              });
+              void navigator.credentials.store(cred).catch(() => undefined);
+            }
+          } else {
+            window.localStorage.removeItem(SAVED_EMAIL_KEY);
+          }
+        } catch {
+          // Non-fatal browser credential vault / storage skip
+        }
+      }
+
       toast.success('Signed in', 'Welcome back to CampusCore.');
       if (onSignInSuccessSweep) {
         await onSignInSuccessSweep();
@@ -92,7 +142,13 @@ export function LoginForm({
     (reason === 'expired' ? 'Your session has expired. Please sign in again.' : null);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+    <form
+      method="post"
+      action="/login"
+      onSubmit={handleSubmit(onSubmit)}
+      className="space-y-4"
+      noValidate
+    >
       {expiredBanner && !serverError ? (
         <div
           role="status"
@@ -117,7 +173,7 @@ export function LoginForm({
         <Input
           id="email"
           type="email"
-          autoComplete="email"
+          autoComplete="username"
           placeholder="name@college.edu"
           aria-invalid={Boolean(errors.email)}
           {...register('email')}
@@ -150,13 +206,27 @@ export function LoginForm({
         </div>
       </FormField>
 
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <label
+          htmlFor="remember-login"
+          className="liquid-checkbox-label flex cursor-pointer items-center gap-2 text-xs font-medium text-[#4b5563]"
+        >
+          <input
+            id="remember-login"
+            type="checkbox"
+            checked={saveCredentials}
+            onChange={(e) => setSaveCredentials(e.target.checked)}
+            className="h-3.5 w-3.5 rounded border-slate-300 accent-[#16171a]"
+          />
+          <span>Save email &amp; password in browser</span>
+        </label>
+
         <button
           type="button"
           onClick={() => setShowInstitutionCode((prev) => !prev)}
           className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {showInstitutionCode ? 'Hide institution code' : 'Signing in with an institution code?'}
+          {showInstitutionCode ? 'Hide institution code' : 'Institution code?'}
         </button>
       </div>
 
