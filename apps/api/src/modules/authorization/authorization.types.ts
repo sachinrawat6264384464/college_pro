@@ -30,6 +30,7 @@ export interface ScopeTargetHints {
   sectionId?: string;
   studentId?: string;
   userId?: string;
+  submissionId?: string;
 }
 
 export interface ScopeParamMapping {
@@ -40,6 +41,7 @@ export interface ScopeParamMapping {
   sectionId?: string;
   studentId?: string;
   userId?: string;
+  submissionId?: string;
 }
 
 export interface ScopeCheckOptions {

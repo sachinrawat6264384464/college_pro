@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnv } from './core/config/env.validation';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { AcademicModule } from './modules/academic/academic.module';
+import { AchievementsModule } from './modules/achievements/achievements.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
@@ -37,6 +38,7 @@ import { UsersModule } from './modules/users/users.module';
     AcademicModule,
     CoordinatorsModule,
     StudentsModule,
+    AchievementsModule,
     HealthModule,
   ],
   providers: [

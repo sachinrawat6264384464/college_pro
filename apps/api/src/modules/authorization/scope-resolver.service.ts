@@ -183,6 +183,7 @@ export class ScopeResolverService {
     const hasExplicitTarget = Boolean(
       hints.studentId ||
         hints.userId ||
+        hints.submissionId ||
         hints.sectionId ||
         hints.branchId ||
         hints.programId ||
@@ -204,7 +205,7 @@ export class ScopeResolverService {
       return;
     }
 
-    // Student self-access check (cannot access foreign studentId/userId or org structures)
+    // Student self-access check (cannot access foreign studentId/userId/submissionId or org structures)
     if (options.allowSelfStudent && scope.studentProfileId) {
       const hasAcademicContainerTarget = Boolean(
         hints.departmentId ||
@@ -213,17 +214,33 @@ export class ScopeResolverService {
           hints.sectionId ||
           hints.academicYearId,
       );
-      const explicitSelfMatch =
-        (hints.studentId !== undefined && hints.studentId === scope.studentProfileId) ||
-        (hints.userId !== undefined && hints.userId === scope.userId) ||
-        (options.selfOnlyRoute === true && hints.studentId === undefined && hints.userId === undefined);
-
       const noForeignIds =
         (!hints.studentId || hints.studentId === scope.studentProfileId) &&
         (!hints.userId || hints.userId === scope.userId);
 
-      if (!hasAcademicContainerTarget && explicitSelfMatch && noForeignIds) {
-        return;
+      if (!hasAcademicContainerTarget && noForeignIds) {
+        if (hints.submissionId !== undefined) {
+          const ownSubmission = await this.prisma.achievementSubmission.findFirst({
+            where: {
+              id: hints.submissionId,
+              institutionId: scope.institutionId,
+              deletedAt: null,
+            },
+            select: { studentId: true },
+          });
+          if (ownSubmission && ownSubmission.studentId === scope.studentProfileId) {
+            return;
+          }
+          // Fall through only if caller also holds non-student scoped roles; pure Student will be denied below
+        } else if (
+          (hints.studentId !== undefined && hints.studentId === scope.studentProfileId) ||
+          (hints.userId !== undefined && hints.userId === scope.userId) ||
+          (options.selfOnlyRoute === true &&
+            hints.studentId === undefined &&
+            hints.userId === undefined)
+        ) {
+          return;
+        }
       }
     }
 
@@ -362,6 +379,42 @@ export class ScopeResolverService {
     institutionId: string,
     hints: ScopeTargetHints,
   ): Promise<AcademicTargetCoords[]> {
+    if (hints.submissionId) {
+      const submission = await this.prisma.achievementSubmission.findFirst({
+        where: {
+          id: hints.submissionId,
+          institutionId,
+          deletedAt: null,
+        },
+        include: {
+          enrollment: {
+            include: {
+              branch: {
+                include: {
+                  program: {
+                    select: { departmentId: true },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+
+      if (!submission) {
+        throw new ForbiddenException('Target submission is outside your institution or unavailable');
+      }
+
+      return [
+        {
+          departmentId: submission.enrollment.branch.program.departmentId,
+          branchId: submission.enrollment.branchId,
+          academicYearId: submission.enrollment.academicYearId,
+          sectionId: submission.enrollment.sectionId,
+        },
+      ];
+    }
+
     if (hints.studentId) {
       const student = await this.prisma.studentProfile.findFirst({
         where: {

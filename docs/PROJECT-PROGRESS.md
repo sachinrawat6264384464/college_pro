@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 3 (Neon PostgreSQL Integration Verification)** — Completed & Verified (Awaiting Approval Gate before Phase 4 `Achievement Management`)
+- **Phase 4 — Module 1 (`AchievementsModule`)** — Completed & Verified (Awaiting Approval Gate before Phase 4 Module 2 `Certificate Management`)
 
 ## Completed Phases & Modules
 
@@ -14,8 +14,9 @@
 | **Phase 3 — Step 3** | **AuthModule** (`AuthService`, `AuthController`, `JwtStrategy`, global `JwtAuthGuard`, Argon2id, rotating HTTP-only cookies) | **Completed (Approved)** | Approved by user. |
 | **Phase 3 — Step 4** | **AuthorizationModule** (`RolesGuard`, `ScopeGuard`, `ScopeResolverService`, `ROLE_PERMISSIONS_MAP`) | **Completed (Approved)** | Approved by user. |
 | **Phase 3 — Step 5** | **Core Management** (`UsersModule`, `AcademicModule`, `CoordinatorsModule`, `StudentsModule`, `BulkImportService`, `0001_init` migration) | **Completed (Provisionally Approved)** | Unit (53/53), E2E (23/23), and workspace builds passing. |
-| **Phase 3 — Neon Verification** | **Neon PostgreSQL Live Integration** (`0001_init` deployed, 7 roles seeded, zero drift, transaction optimizations, live DB integration suite) | **Completed (In Approval Gate)** | `prisma migrate deploy`, `db:seed` (7 roles), `prisma migrate diff` (`No difference detected`), `test:db` (7/7 live Neon tests), and compiled API live boot (`/api/v1/health` 200, `/api/docs-json` 200) verified. |
-| **Phase 4** | **Main Business Modules (Achievements, Certificates, Approval Workflow, Notifications)** | **Pending Approval** | Waiting approval before starting Phase 4. |
+| **Phase 3 — Neon Verification** | **Neon PostgreSQL Live Integration** (`0001_init` deployed, 7 roles seeded, zero drift, transaction optimizations, live DB integration suite) | **Completed (Approved)** | Approved by user. |
+| **Phase 4 — Module 1** | **Achievement Management** (`AchievementsModule`, `submission-deadline.util`, `submissionId` scope isolation in `ScopeResolverService` & `ScopeGuard`) | **Completed (In Approval Gate)** | Workspace typecheck/lint/build passed; unit tests (63/63), E2E tests (26/26), and live Neon DB tests (`test:db` 7/7) passed. Waiting approval before Module 2 (`Certificate Management`). |
+| **Phase 4 — Modules 2–4** | **Certificate Management, Approval Workflow, Notifications & Announcements** | **Pending** | Queued sequentially behind Module 1 approval gate. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.
