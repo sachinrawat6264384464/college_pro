@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import {
   EnrollmentStatus,
@@ -7,6 +7,7 @@ import {
   NotificationPriority,
   NotificationType,
   SemesterStatus,
+  StudentStatus,
 } from '@cms/shared';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../../core/prisma/prisma.service';
@@ -42,6 +43,8 @@ export interface DispatchNotificationResult {
 
 @Injectable()
 export class NotificationDispatcherService {
+  private readonly logger = new Logger(NotificationDispatcherService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly outboxService: NotificationOutboxService,
@@ -369,8 +372,8 @@ export class NotificationDispatcherService {
   async dispatchUpcomingDeadlineReminders(
     institutionId: string,
     withinHours: number = 72,
+    now: Date = new Date(),
   ): Promise<{ semestersProcessed: number; notificationsCreated: number; recipientsNotified: number }> {
-    const now = new Date();
     const horizon = new Date(now.getTime() + withinHours * 3600_000);
     const dateBucket = now.toISOString().slice(0, 10);
 
@@ -378,6 +381,7 @@ export class NotificationDispatcherService {
       where: {
         institutionId,
         deletedAt: null,
+        closedAt: null,
         status: SemesterStatus.ACTIVE,
         submissionDeadline: {
           gte: now,
@@ -405,6 +409,7 @@ export class NotificationDispatcherService {
           student: {
             institutionId,
             deletedAt: null,
+            status: StudentStatus.ACTIVE,
             user: { isActive: true, deletedAt: null },
           },
         },
@@ -447,6 +452,46 @@ export class NotificationDispatcherService {
 
     return {
       semestersProcessed: semesters.length,
+      notificationsCreated,
+      recipientsNotified,
+    };
+  }
+
+  async dispatchDeadlineRemindersForAllInstitutions(
+    withinHours: number = 72,
+    now: Date = new Date(),
+  ): Promise<{
+    institutionsChecked: number;
+    semestersProcessed: number;
+    notificationsCreated: number;
+    recipientsNotified: number;
+  }> {
+    const institutions = await this.prisma.institution.findMany({
+      where: { isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+
+    let semestersProcessed = 0;
+    let notificationsCreated = 0;
+    let recipientsNotified = 0;
+
+    for (const inst of institutions) {
+      try {
+        const res = await this.dispatchUpcomingDeadlineReminders(inst.id, withinHours, now);
+        semestersProcessed += res.semestersProcessed;
+        notificationsCreated += res.notificationsCreated;
+        recipientsNotified += res.recipientsNotified;
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unknown error';
+        this.logger.error(
+          `Deadline reminder dispatch failed for institutionId=${inst.id}: ${msg}`,
+        );
+      }
+    }
+
+    return {
+      institutionsChecked: institutions.length,
+      semestersProcessed,
       notificationsCreated,
       recipientsNotified,
     };

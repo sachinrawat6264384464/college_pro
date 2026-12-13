@@ -4,6 +4,7 @@ import { AnnouncementsController } from './announcements.controller';
 import { AnnouncementsService } from './announcements.service';
 import { NotificationDispatcherService } from './notification-dispatcher.service';
 import { NotificationOutboxService } from './notification-outbox.service';
+import { NotificationSchedulerService } from './notification-scheduler.service';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 
@@ -14,9 +15,14 @@ import { NotificationsService } from './notifications.service';
   providers: [
     NotificationOutboxService,
     NotificationDispatcherService,
+    NotificationSchedulerService,
     NotificationsService,
     AnnouncementsService,
   ],
-  exports: [NotificationDispatcherService, NotificationOutboxService],
+  exports: [
+    NotificationDispatcherService,
+    NotificationOutboxService,
+    NotificationSchedulerService,
+  ],
 })
 export class NotificationsModule {}

@@ -20,5 +20,7 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+process.env.NODE_ENV = 'test';
+process.env.NOTIFICATION_SCHEDULERS_ENABLED = 'false';
 process.env.SKIP_DB_CONNECT = 'false';
 process.env.MAIL_TRANSPORT = 'console';

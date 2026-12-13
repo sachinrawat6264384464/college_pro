@@ -1,4 +1,11 @@
-import { NotificationChannel, NotificationPriority, NotificationType } from '@cms/shared';
+import {
+  EnrollmentStatus,
+  NotificationChannel,
+  NotificationPriority,
+  NotificationType,
+  SemesterStatus,
+  StudentStatus,
+} from '@cms/shared';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { NotificationDispatcherService } from './notification-dispatcher.service';
 import { NotificationOutboxService } from './notification-outbox.service';
@@ -31,7 +38,12 @@ describe('NotificationDispatcherService', () => {
       studentEnrollment: { findFirst: jest.fn() },
       coordinatorAssignment: { findMany: jest.fn() },
     };
-    prisma = {};
+    prisma = {
+      institution: { findMany: jest.fn() },
+      semester: { findMany: jest.fn() },
+      studentEnrollment: { findMany: jest.fn() },
+      $transaction: jest.fn((cb: (t: unknown) => Promise<unknown>) => cb(tx)),
+    };
     outbox = { flushNotification: jest.fn().mockResolvedValue({ processed: 0, sent: 0, failed: 0 }) };
     dispatcher = new NotificationDispatcherService(
       prisma as unknown as PrismaService,
@@ -136,6 +148,56 @@ describe('NotificationDispatcherService', () => {
             recipientEmail: 'coord1@college.edu',
           }),
         ],
+      }),
+    );
+  });
+
+  it('dispatches deadline reminders across active institutions excluding closed semesters and inactive students', async () => {
+    const fixedNow = new Date('2026-12-13T10:00:00.000Z');
+    (prisma.institution as { findMany: jest.Mock }).findMany.mockResolvedValue([{ id: 'inst-1' }]);
+    (prisma.semester as { findMany: jest.Mock }).findMany.mockResolvedValue([
+      {
+        id: 'sem-due',
+        name: 'Semester 1',
+        number: 1,
+        submissionDeadline: new Date('2026-12-14T10:00:00.000Z'),
+      },
+    ]);
+    (prisma.studentEnrollment as { findMany: jest.Mock }).findMany.mockResolvedValue([
+      { student: { userId: 'stu-active-1' } },
+    ]);
+    tx.user.findMany.mockResolvedValue([
+      {
+        id: 'stu-active-1',
+        email: 'stu1@college.edu',
+        fullName: 'Student One',
+        notificationPreference: null,
+      },
+    ]);
+
+    const summary = await dispatcher.dispatchDeadlineRemindersForAllInstitutions(48, fixedNow);
+    expect(summary).toEqual({
+      institutionsChecked: 1,
+      semestersProcessed: 1,
+      notificationsCreated: 1,
+      recipientsNotified: 1,
+    });
+    expect((prisma.semester as { findMany: jest.Mock }).findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          closedAt: null,
+          status: SemesterStatus.ACTIVE,
+        }),
+      }),
+    );
+    expect((prisma.studentEnrollment as { findMany: jest.Mock }).findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          status: EnrollmentStatus.ACTIVE,
+          student: expect.objectContaining({
+            status: StudentStatus.ACTIVE,
+          }),
+        }),
       }),
     );
   });

@@ -33,6 +33,17 @@ export const envSchema = z
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
     SMTP_FROM: z.string().default('no-reply@college.edu'),
+    NOTIFICATION_SCHEDULERS_ENABLED: z
+      .union([z.boolean(), z.enum(['true', 'false', '1', '0', ''])])
+      .transform((val) => {
+        if (val === '' || val === undefined) return undefined;
+        return val === true || val === 'true' || val === '1';
+      })
+      .optional(),
+    OUTBOX_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).default(30000),
+    ANNOUNCEMENT_POLL_INTERVAL_MS: z.coerce.number().int().min(1000).default(60000),
+    DEADLINE_REMINDER_POLL_INTERVAL_MS: z.coerce.number().int().min(5000).default(3600000),
+    DEADLINE_REMINDER_WINDOW_HOURS: z.coerce.number().int().min(1).max(336).default(72),
   })
   .superRefine((data, ctx) => {
     if (data.MAIL_TRANSPORT === 'smtp' && (!data.SMTP_HOST || data.SMTP_HOST.trim() === '')) {

@@ -1,12 +1,5 @@
-import {
-  ConflictException,
-  ForbiddenException,
-  INestApplication,
-  NotFoundException,
-  UnprocessableEntityException,
-  ValidationPipe,
-  VersioningType,
-} from '@nestjs/common';
+import { INestApplication, NotFoundException, UnprocessableEntityException, ValidationPipe, VersioningType, ConflictException, ForbiddenException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import cookieParser from 'cookie-parser';
 import { randomUUID } from 'node:crypto';
@@ -40,6 +33,8 @@ import { MailService } from '../src/modules/mail/mail.service';
 import { AnnouncementsService } from '../src/modules/notifications/announcements.service';
 import { NotificationDispatcherService } from '../src/modules/notifications/notification-dispatcher.service';
 import { NotificationOutboxService } from '../src/modules/notifications/notification-outbox.service';
+import { MAX_EMAIL_DELIVERY_ATTEMPTS } from '../src/modules/notifications/notification-policy.util';
+import { NotificationSchedulerService } from '../src/modules/notifications/notification-scheduler.service';
 import { NotificationsService } from '../src/modules/notifications/notifications.service';
 import { OverrideDecisionStatus } from '../src/modules/reviews/dto/reviews.dto';
 import { ReviewsService } from '../src/modules/reviews/reviews.service';
@@ -64,6 +59,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
   let announcementsService!: AnnouncementsService;
   let notificationDispatcher!: NotificationDispatcherService;
   let notificationOutbox!: NotificationOutboxService;
+  let notificationScheduler!: NotificationSchedulerService;
   let mailService!: MailService;
 
   const runSuffix = randomUUID().slice(0, 8).toUpperCase();
@@ -219,6 +215,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     announcementsService = app.get(AnnouncementsService);
     notificationDispatcher = app.get(NotificationDispatcherService);
     notificationOutbox = app.get(NotificationOutboxService);
+    notificationScheduler = app.get(NotificationSchedulerService);
     mailService = app.get(MailService);
 
     await cleanupTestInstitutions();
@@ -1066,5 +1063,214 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       48,
     );
     expect(reminderRun2.notificationsCreated).toBe(0);
+  });
+
+  it('12. verifies production scheduler automation, concurrent worker leasing, restart recovery, scheduled announcements, and mandatory visibility on Neon', async () => {
+    const adminScope = await scopeResolver.resolveForUser(adminActor);
+    const stuAProfile = await prisma.studentProfile.findUniqueOrThrow({
+      where: { id: studentAId },
+      select: { userId: true },
+    });
+    const stuActor: AuthenticatedUser = {
+      userId: stuAProfile.userId,
+      institutionId,
+      email: studentAEmail,
+      sessionId: 'neon-test-stu-session',
+      roles: [RoleCode.STUDENT],
+    };
+
+    // 1. Mandatory notification from Test 10 remains visible in student inbox despite inAppEnabled=false
+    const stuFeed = await notificationsService.listMyNotifications(stuActor, {
+      page: 1,
+      limit: 20,
+      type: NotificationType.ACHIEVEMENT_REJECTED,
+    } as never);
+    expect(stuFeed.items.some((n) => n.title === 'Pref Check Rejection')).toBe(true);
+
+    // 2. Concurrent outbox worker leasing: 2 workers race on 1 PENDING email log -> only 1 processes & sends
+    const raceDispatch = await prisma.$transaction((tx) =>
+      notificationDispatcher.dispatchInTransaction(tx, {
+        institutionId,
+        type: NotificationType.SYSTEM,
+        priority: NotificationPriority.CRITICAL,
+        title: `Concurrent Outbox ${runSuffix}`,
+        message: 'Verify optimistic lease under dual workers',
+        idempotencyKey: `NEON_LEASE_${runSuffix}`,
+        recipientUserIds: [adminActor.userId],
+      }),
+    );
+    expect(raceDispatch.emailQueuedCount).toBe(1);
+
+    const outboxWorkerA = new NotificationOutboxService(prisma, mailService);
+    const outboxWorkerB = new NotificationOutboxService(prisma, mailService);
+    const sendSpy = jest.spyOn(mailService, 'sendWorkflowNotificationEmail');
+    sendSpy.mockClear();
+
+    const [leaseA, leaseB] = await Promise.all([
+      outboxWorkerA.processPendingEmails(raceDispatch.notificationId!),
+      outboxWorkerB.processPendingEmails(raceDispatch.notificationId!),
+    ]);
+    expect(leaseA.processed + leaseB.processed).toBe(1);
+    expect(leaseA.sent + leaseB.sent).toBe(1);
+    expect(sendSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Failed email retries after nextRetryAt and stops permanently after MAX_EMAIL_DELIVERY_ATTEMPTS
+    const retryDispatch = await prisma.$transaction((tx) =>
+      notificationDispatcher.dispatchInTransaction(tx, {
+        institutionId,
+        type: NotificationType.SYSTEM,
+        priority: NotificationPriority.HIGH,
+        title: `Max Retry Check ${runSuffix}`,
+        message: 'Verify retry stop at max attempts',
+        idempotencyKey: `NEON_MAXRETRY_${runSuffix}`,
+        recipientUserIds: [adminActor.userId],
+      }),
+    );
+    const retryLog = await prisma.notificationLog.findFirstOrThrow({
+      where: { notificationId: retryDispatch.notificationId!, channel: NotificationChannel.EMAIL },
+    });
+
+    sendSpy.mockResolvedValue({
+      delivered: false,
+      transport: 'smtp',
+      errorMessage: '550 Mailbox unavailable',
+    });
+
+    const t0 = new Date('2026-12-13T18:00:00.000Z');
+    await outboxWorkerA.processPendingEmails(retryDispatch.notificationId!, 50, t0);
+    // Before nextRetryAt (t0 + 60s), scheduler skips retry cleanly
+    const tooEarly = await outboxWorkerA.processPendingEmails(
+      retryDispatch.notificationId!,
+      50,
+      new Date(t0.getTime() + 10_000),
+    );
+    expect(tooEarly.processed).toBe(0);
+
+    // Advance to final attempt -> nextRetryAt becomes null and FAILED record stays retained for inspection
+    await prisma.notificationLog.update({
+      where: { id: retryLog.id },
+      data: {
+        attemptCount: MAX_EMAIL_DELIVERY_ATTEMPTS - 1,
+        nextRetryAt: new Date(t0.getTime() + 60_000),
+      },
+    });
+    const finalFail = await outboxWorkerA.processPendingEmails(
+      retryDispatch.notificationId!,
+      50,
+      new Date(t0.getTime() + 65_000),
+    );
+    expect(finalFail.failed).toBe(1);
+
+    const terminalLog = await prisma.notificationLog.findUniqueOrThrow({
+      where: { id: retryLog.id },
+    });
+    expect(terminalLog.status).toBe(NotificationDeliveryStatus.FAILED);
+    expect(terminalLog.attemptCount).toBe(MAX_EMAIL_DELIVERY_ATTEMPTS);
+    expect(terminalLog.nextRetryAt).toBeNull();
+    sendSpy.mockRestore();
+
+    // 4. Scheduled announcements: due item auto-publishes once under concurrent workers; expired item is archived safely
+    const futureStartsAt = new Date(Date.now() + 3600_000).toISOString();
+    const dueAnnouncement = await announcementsService.create(
+      adminActor,
+      adminScope,
+      {
+        title: `Scheduled Auto Publish ${runSuffix}`,
+        content: 'Should auto publish once startsAt arrives',
+        category: 'GENERAL',
+        priority: NotificationPriority.NORMAL,
+        targetRoles: [RoleCode.STUDENT],
+        startsAt: futureStartsAt,
+        publishNow: true,
+      },
+      {},
+    );
+    expect(dueAnnouncement.status).toBe(AnnouncementStatus.SCHEDULED);
+
+    const expiredAnnouncement = await announcementsService.create(
+      adminActor,
+      adminScope,
+      {
+        title: `Scheduled Expired Skip ${runSuffix}`,
+        content: 'Should never notify once expired',
+        category: 'GENERAL',
+        priority: NotificationPriority.NORMAL,
+        targetRoles: [RoleCode.STUDENT],
+        scheduledFor: futureStartsAt,
+        expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+      },
+      {},
+    );
+
+    // Move due announcement startsAt/publishedAt into past, and move expired announcement expiresAt into past
+    const pastTime = new Date(Date.now() - 120_000);
+    await prisma.announcement.update({
+      where: { id: dueAnnouncement.id },
+      data: { startsAt: pastTime, publishedAt: pastTime },
+    });
+    await prisma.announcement.update({
+      where: { id: expiredAnnouncement.id },
+      data: {
+        startsAt: new Date(Date.now() - 240_000),
+        publishedAt: new Date(Date.now() - 240_000),
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+
+    const [pubA, pubB] = await Promise.all([
+      announcementsService.publishDueScheduledAnnouncements(),
+      announcementsService.publishDueScheduledAnnouncements(),
+    ]);
+    expect(pubA.publishedCount + pubB.publishedCount).toBe(1);
+
+    const dueAfter = await prisma.announcement.findUniqueOrThrow({ where: { id: dueAnnouncement.id } });
+    const expAfter = await prisma.announcement.findUniqueOrThrow({ where: { id: expiredAnnouncement.id } });
+    expect(dueAfter.status).toBe(AnnouncementStatus.PUBLISHED);
+    expect(expAfter.status).toBe(AnnouncementStatus.ARCHIVED);
+
+    const annNotifCount = await prisma.notification.count({
+      where: {
+        institutionId,
+        idempotencyKey: `${NotificationType.ANNOUNCEMENT_PUBLISHED}:${dueAnnouncement.id}`,
+      },
+    });
+    expect(annNotifCount).toBe(1);
+
+    // 5. Simulated restart: fresh NotificationSchedulerService instance catches up pending job + runs repeated reminder cycle idempotently
+    const pendingAfterRestart = await prisma.$transaction((tx) =>
+      notificationDispatcher.dispatchInTransaction(tx, {
+        institutionId,
+        type: NotificationType.SYSTEM,
+        priority: NotificationPriority.HIGH,
+        title: `Restart Recovery ${runSuffix}`,
+        message: 'Verify pending job resumes after app restart',
+        idempotencyKey: `NEON_RESTART_${runSuffix}`,
+        recipientUserIds: [adminActor.userId],
+      }),
+    );
+
+    const restartedScheduler = new NotificationSchedulerService(
+      new ConfigService({
+        NODE_ENV: 'test',
+        NOTIFICATION_SCHEDULERS_ENABLED: false,
+        DEADLINE_REMINDER_WINDOW_HOURS: 48,
+      }),
+      notificationOutbox,
+      announcementsService,
+      notificationDispatcher,
+    );
+    await restartedScheduler.runStartupCatchup();
+
+    const recoveredLog = await prisma.notificationLog.findFirstOrThrow({
+      where: {
+        notificationId: pendingAfterRestart.notificationId!,
+        channel: NotificationChannel.EMAIL,
+      },
+    });
+    expect(recoveredLog.status).toBe(NotificationDeliveryStatus.SENT);
+
+    // Repeated deadline reminder cycle in same day creates 0 duplicate notifications
+    const repeatCycle = await notificationScheduler.runDeadlineRemindersCycle();
+    expect(repeatCycle.notificationsCreated).toBe(0);
   });
 });

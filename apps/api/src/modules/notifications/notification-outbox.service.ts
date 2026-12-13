@@ -1,10 +1,4 @@
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, Logger } from '@nestjs/common';
 import { NotificationChannel, NotificationDeliveryStatus } from '@cms/shared';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
@@ -28,37 +22,13 @@ export interface OutboxRunSummary {
 }
 
 @Injectable()
-export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy {
+export class NotificationOutboxService {
   private readonly logger = new Logger(NotificationOutboxService.name);
-  private workerTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
-    private readonly configService: ConfigService,
   ) {}
-
-  onModuleInit(): void {
-    const nodeEnv = this.configService.get<string>('NODE_ENV', 'development');
-    const enableWorker = process.env.ENABLE_OUTBOX_WORKER === 'true';
-    if (nodeEnv !== 'test' && enableWorker) {
-      this.workerTimer = setInterval(() => {
-        void this.processPendingEmails().catch((err) => {
-          this.logger.warn(
-            `Outbox worker tick failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
-          );
-        });
-      }, 60_000);
-      this.workerTimer.unref();
-    }
-  }
-
-  onModuleDestroy(): void {
-    if (this.workerTimer) {
-      clearInterval(this.workerTimer);
-      this.workerTimer = undefined;
-    }
-  }
 
   async flushNotification(notificationId: string): Promise<OutboxRunSummary> {
     try {
@@ -75,8 +45,8 @@ export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy 
   async processPendingEmails(
     notificationId?: string,
     limit: number = 50,
+    now: Date = new Date(),
   ): Promise<OutboxRunSummary> {
-    const now = new Date();
     const candidates = await this.prisma.notificationLog.findMany({
       where: {
         channel: NotificationChannel.EMAIL,
@@ -96,17 +66,14 @@ export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy 
     let failed = 0;
 
     for (const entry of candidates) {
-      if (!entry.recipientEmail) {
-        continue;
-      }
-
       const nextAttempt = entry.attemptCount + 1;
-      const leaseUntil = new Date(Date.now() + 60_000);
+      const leaseUntil = new Date(now.getTime() + 60_000);
       const claimed = await this.prisma.notificationLog.updateMany({
         where: {
           id: entry.id,
           status: entry.status,
           attemptCount: entry.attemptCount,
+          OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
         },
         data: {
           attemptCount: nextAttempt,
@@ -119,6 +86,20 @@ export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy 
       }
 
       processed += 1;
+
+      if (!entry.recipientEmail) {
+        failed += 1;
+        await this.prisma.notificationLog.update({
+          where: { id: entry.id },
+          data: {
+            status: NotificationDeliveryStatus.FAILED,
+            errorMessage: 'Recipient email address is missing',
+            nextRetryAt: null,
+          },
+        });
+        continue;
+      }
+
       const payload = (entry.payloadJson ?? {}) as Partial<OutboxEmailPayload>;
 
       try {
@@ -137,7 +118,7 @@ export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy 
             where: { id: entry.id },
             data: {
               status: NotificationDeliveryStatus.SENT,
-              sentAt: new Date(),
+              sentAt: now,
               errorMessage: null,
               nextRetryAt: null,
             },
@@ -147,7 +128,7 @@ export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy 
           const retryAt =
             nextAttempt >= MAX_EMAIL_DELIVERY_ATTEMPTS
               ? null
-              : new Date(Date.now() + computeEmailRetryBackoffMs(nextAttempt));
+              : new Date(now.getTime() + computeEmailRetryBackoffMs(nextAttempt));
           await this.prisma.notificationLog.update({
             where: { id: entry.id },
             data: {
@@ -163,7 +144,7 @@ export class NotificationOutboxService implements OnModuleInit, OnModuleDestroy 
         const retryAt =
           nextAttempt >= MAX_EMAIL_DELIVERY_ATTEMPTS
             ? null
-            : new Date(Date.now() + computeEmailRetryBackoffMs(nextAttempt));
+            : new Date(now.getTime() + computeEmailRetryBackoffMs(nextAttempt));
         await this.prisma.notificationLog.update({
           where: { id: entry.id },
           data: {

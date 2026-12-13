@@ -52,6 +52,7 @@ describe('AnnouncementsService', () => {
       create: jest.Mock;
       findFirst: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
       findMany: jest.Mock;
       count: jest.Mock;
     };
@@ -72,6 +73,7 @@ describe('AnnouncementsService', () => {
         create: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         findMany: jest.fn(),
         count: jest.fn(),
       },
@@ -214,5 +216,49 @@ describe('AnnouncementsService', () => {
     await expect(service.getById(stuActor, stuCsScope, 'ann-fac')).rejects.toThrow(
       ForbiddenException,
     );
+  });
+
+  it('publishes due SCHEDULED announcements atomically, archives expired ones, and skips concurrent duplicate claims', async () => {
+    const fixedNow = new Date('2026-12-13T12:00:00.000Z');
+    prisma.announcement.updateMany
+      .mockResolvedValueOnce({ count: 1 }) // 1 expired scheduled archived
+      .mockResolvedValueOnce({ count: 1 }) // worker claims ann-due-1
+      .mockResolvedValueOnce({ count: 0 }); // ann-claimed-by-other lost race
+
+    prisma.announcement.findMany.mockResolvedValue([
+      {
+        id: 'ann-due-1',
+        institutionId: 'inst-1',
+        departmentId: null,
+        createdBy: 'admin-1',
+        title: 'Scheduled Now Due',
+        content: 'Visible now',
+        priority: NotificationPriority.HIGH,
+        targetRoles: [],
+        publishedAt: fixedNow,
+        expiresAt: new Date(fixedNow.getTime() + 86_400_000),
+      },
+      {
+        id: 'ann-claimed-by-other',
+        institutionId: 'inst-1',
+        departmentId: null,
+        createdBy: 'admin-1',
+        title: 'Concurrent',
+        content: 'Already claimed',
+        priority: NotificationPriority.NORMAL,
+        targetRoles: [],
+        publishedAt: fixedNow,
+        expiresAt: null,
+      },
+    ]);
+
+    const res = await service.publishDueScheduledAnnouncements(fixedNow, 50);
+    expect(res).toEqual({
+      expiredArchivedCount: 1,
+      publishedCount: 1,
+      notificationIds: ['n-1'],
+    });
+    expect(dispatcher.dispatchInTransaction).toHaveBeenCalledTimes(1);
+    expect(dispatcher.flushAfterCommit).toHaveBeenCalledWith('n-1');
   });
 });

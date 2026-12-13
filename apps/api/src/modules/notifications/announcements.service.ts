@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
@@ -38,6 +39,8 @@ const ANNOUNCEMENT_INCLUDE = {
 
 @Injectable()
 export class AnnouncementsService {
+  private readonly logger = new Logger(AnnouncementsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
@@ -76,8 +79,13 @@ export class AnnouncementsService {
       status = AnnouncementStatus.SCHEDULED;
       publishedAt = scheduledDate;
     } else if (dto.publishNow) {
-      status = AnnouncementStatus.PUBLISHED;
-      publishedAt = now;
+      if (startsAt && startsAt > now) {
+        status = AnnouncementStatus.SCHEDULED;
+        publishedAt = startsAt;
+      } else {
+        status = AnnouncementStatus.PUBLISHED;
+        publishedAt = now;
+      }
     }
 
     const { created, notificationId } = await this.prisma.$transaction(async (tx) => {
@@ -260,11 +268,19 @@ export class AnnouncementsService {
 
     const now = new Date();
     const scheduledDate = dto.scheduledFor ? new Date(dto.scheduledFor) : null;
-    const isFutureSchedule = Boolean(scheduledDate && scheduledDate > now);
+    const isFutureSchedule = Boolean(
+      (scheduledDate && scheduledDate > now) ||
+        (!scheduledDate && existing.startsAt && existing.startsAt > now),
+    );
     const nextStatus = isFutureSchedule
       ? AnnouncementStatus.SCHEDULED
       : AnnouncementStatus.PUBLISHED;
-    const nextPublishedAt = isFutureSchedule && scheduledDate ? scheduledDate : now;
+    const nextPublishedAt =
+      scheduledDate && scheduledDate > now
+        ? scheduledDate
+        : isFutureSchedule && existing.startsAt
+          ? existing.startsAt
+          : now;
 
     const { published, notificationId } = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.announcement.update({
@@ -757,5 +773,128 @@ export class AnnouncementsService {
       statusLabel: 'ANNOUNCEMENT',
       recipientUserIds,
     });
+  }
+
+  /**
+   * Automatically archives expired SCHEDULED announcements and atomically publishes
+   * eligible due SCHEDULED announcements across institutions with idempotent fan-out.
+   */
+  async publishDueScheduledAnnouncements(
+    now: Date = new Date(),
+    limit: number = 50,
+  ): Promise<{ expiredArchivedCount: number; publishedCount: number; notificationIds: string[] }> {
+    const expiredResult = await this.prisma.announcement.updateMany({
+      where: {
+        status: AnnouncementStatus.SCHEDULED,
+        isActive: true,
+        deletedAt: null,
+        expiresAt: { lte: now },
+      },
+      data: {
+        status: AnnouncementStatus.ARCHIVED,
+        isActive: false,
+        archivedAt: now,
+      },
+    });
+
+    const candidates = await this.prisma.announcement.findMany({
+      where: {
+        status: AnnouncementStatus.SCHEDULED,
+        isActive: true,
+        deletedAt: null,
+        AND: [
+          {
+            OR: [
+              { publishedAt: { lte: now } },
+              { AND: [{ publishedAt: null }, { startsAt: { lte: now } }] },
+            ],
+          },
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+        ],
+      },
+      orderBy: { publishedAt: 'asc' },
+      take: limit,
+    });
+
+    let publishedCount = 0;
+    const notificationIds: string[] = [];
+
+    for (const candidate of candidates) {
+      try {
+        const result = await this.prisma.$transaction(async (tx) => {
+          const claimed = await tx.announcement.updateMany({
+            where: {
+              id: candidate.id,
+              institutionId: candidate.institutionId,
+              status: AnnouncementStatus.SCHEDULED,
+              isActive: true,
+              deletedAt: null,
+              AND: [
+                { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+                { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+              ],
+            },
+            data: {
+              status: AnnouncementStatus.PUBLISHED,
+              publishedAt: candidate.publishedAt ?? now,
+            },
+          });
+
+          if (claimed.count !== 1) {
+            return { published: false, notificationId: null };
+          }
+
+          await this.auditService.record(
+            {
+              institutionId: candidate.institutionId,
+              actorId: candidate.createdBy,
+              action: 'ANNOUNCEMENT_PUBLISHED',
+              entityType: 'Announcement',
+              entityId: candidate.id,
+              beforeState: {
+                status: AnnouncementStatus.SCHEDULED,
+                publishedAt: candidate.publishedAt,
+              },
+              afterState: {
+                status: AnnouncementStatus.PUBLISHED,
+                publishedAt: candidate.publishedAt ?? now,
+                publishedByScheduler: true,
+              },
+            },
+            tx,
+          );
+
+          const dispatchRes = await this.dispatchPublishedNotificationTx(
+            tx,
+            candidate,
+            candidate.createdBy,
+          );
+          return { published: true, notificationId: dispatchRes.notificationId };
+        });
+
+        if (result.published) {
+          publishedCount += 1;
+          if (result.notificationId) {
+            notificationIds.push(result.notificationId);
+          }
+        }
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : 'Unknown error';
+        this.logger.error(
+          `Scheduled announcement publish failed for announcementId=${candidate.id}: ${msg}`,
+        );
+      }
+    }
+
+    for (const notificationId of notificationIds) {
+      await this.dispatcher.flushAfterCommit(notificationId);
+    }
+
+    return {
+      expiredArchivedCount: expiredResult.count,
+      publishedCount,
+      notificationIds,
+    };
   }
 }

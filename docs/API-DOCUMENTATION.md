@@ -106,3 +106,13 @@
   - Announcements: requires `emailEnabled && announcementEmailEnabled` **and** `priority` in `{HIGH, CRITICAL}`.
   - Low-priority in-app-only (no email sent): `ACHIEVEMENT_UNDER_REVIEW`, `CERTIFICATE_UPLOADED`, `CERTIFICATE_REPLACED`.
 - **Audits & History:** Disabling notification preferences never disables `AuditLog`, `SecurityEvent`, `AchievementStatusHistory`, or `AchievementReview` records.
+
+### Automatic Background Schedulers (Production Runtime)
+
+`NotificationSchedulerService` (`OnModuleInit` / `OnModuleDestroy`, zero external queue/cron dependency) automatically starts bounded, overlap-guarded `.unref()` intervals in non-test runtimes (auto-disabled when `NODE_ENV=test` or Jest is active unless `NOTIFICATION_SCHEDULERS_ENABLED=true`):
+
+| Job | Env Interval (Default) | Behavior & Multi-Instance Safety |
+| :--- | :--- | :--- |
+| Email Outbox Retry Worker | `OUTBOX_POLL_INTERVAL_MS` (`30000` ms) | Processes `PENDING` and due `FAILED` (`nextRetryAt <= now`) outbox rows in batches of 50 using optimistic compare-and-set leasing (`updateMany`) so concurrent workers never double-send. Retries up to 5 attempts (`1m, 2m, 4m, 8m` backoff) and retains permanently failed rows (`nextRetryAt = null`). |
+| Scheduled Announcement Publisher | `ANNOUNCEMENT_POLL_INTERVAL_MS` (`60000` ms) | Archives expired `SCHEDULED` announcements (`expiresAt <= now`) without publishing; atomically claims eligible `SCHEDULED` announcements (`startsAt <= now` / `publishedAt <= now`) inside `prisma.$transaction`, writes `ANNOUNCEMENT_PUBLISHED` audit log, and dispatches idempotent `ANNOUNCEMENT_PUBLISHED:{id}` notifications once. |
+| Deadline Reminder Dispatcher | `DEADLINE_REMINDER_POLL_INTERVAL_MS` (`3600000` ms), `DEADLINE_REMINDER_WINDOW_HOURS` (`72` h) | Scans active institutions (`ACTIVE` non-closed semesters `closedAt IS NULL` due within window), notifies active enrolled students (`StudentStatus.ACTIVE`, `EnrollmentStatus.ACTIVE`, `User.isActive=true`), and deduplicates across instances/runs via `DEADLINE_REMINDER:{semesterId}:{YYYY-MM-DD}`. Manual admin endpoint `POST /notifications/deadline-reminders` remains available. |
