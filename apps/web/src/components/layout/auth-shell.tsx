@@ -24,6 +24,8 @@ interface LiquidFrameState {
   edges: [number, number, number, number, number];
   droplets: Array<{ x: number; y: number; r: number; opacity: number }>;
   contentOpacity: number;
+  centerPortalProgress: number;
+  centerPhase: number;
 }
 
 function easeInOutQuart(t: number): number {
@@ -32,6 +34,39 @@ function easeInOutQuart(t: number): number {
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
+}
+
+function buildCenterHoleBlob(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  phase: number,
+): string {
+  const count = 12;
+  const pts: Array<{ x: number; y: number }> = [];
+  for (let i = 0; i < count; i += 1) {
+    const theta = (i / count) * Math.PI * 2;
+    const ripple =
+      1 +
+      0.11 * Math.sin(theta * 4 + phase) +
+      0.06 * Math.cos(theta * 3 - phase * 1.3);
+    pts.push({
+      x: cx + Math.cos(theta) * rx * ripple,
+      y: cy + Math.sin(theta) * ry * ripple,
+    });
+  }
+  const last = pts[count - 1]!;
+  const first = pts[0]!;
+  let d = `M ${((last.x + first.x) / 2).toFixed(1)},${((last.y + first.y) / 2).toFixed(1)}`;
+  for (let i = 0; i < count; i += 1) {
+    const curr = pts[i]!;
+    const next = pts[(i + 1) % count]!;
+    const midX = ((curr.x + next.x) / 2).toFixed(1);
+    const midY = ((curr.y + next.y) / 2).toFixed(1);
+    d += ` Q ${curr.x.toFixed(1)},${curr.y.toFixed(1)} ${midX},${midY}`;
+  }
+  return `${d} Z`;
 }
 
 function buildSmoothWavePath(
@@ -114,6 +149,8 @@ export function AuthShell({
             { x: 438, y: 192, r: 3, opacity: 0.75 },
           ],
     contentOpacity: 1,
+    centerPortalProgress: 0,
+    centerPhase: 0,
   }));
 
   const surgeProgressRef = useRef(0);
@@ -146,6 +183,8 @@ export function AuthShell({
           idleAnchor === 'right' ? [418, 392, 424, 386, 412] : [402, 428, 396, 434, 408],
         droplets: [],
         contentOpacity: 1,
+        centerPortalProgress: 0,
+        centerPhase: 0,
       });
       return;
     }
@@ -165,16 +204,16 @@ export function AuthShell({
         const rawProgress = Math.min(1, (now - sweepStartRef.current) / duration);
 
         if (mode === 'flood') {
-          // Slow viscous pour from current side (Right -> Left) flooding across the card like liquid on a floor
-          const flow = easeInOutQuart(rawProgress);
-          const arch = Math.sin(rawProgress * Math.PI);
-          // Gravity effect: bottom (x4, x3) and lower belly (x2) flow ahead of top (x0)
-          const baseRight = 415 - flow * 490;
+          // 0..0.52: viscous Right -> Left pour; 0.52..1.0+: liquid opens from center toward 4 corners while center panel emerges
+          const pourPhase = Math.min(1, rawProgress / 0.52);
+          const flow = easeInOutQuart(pourPhase);
+          const arch = Math.sin(pourPhase * Math.PI);
+          const baseRight = 415 - flow * 500;
           const edges: [number, number, number, number, number] = [
-            baseRight + arch * 95 + Math.sin(tSec * 2.2) * 10,
-            baseRight + arch * 28 + Math.cos(tSec * 2.0) * 14,
-            baseRight - arch * 42 + Math.sin(tSec * 2.5 + 1.1) * 16,
-            baseRight - arch * 88 + Math.cos(tSec * 2.1 + 2.0) * 14,
+            baseRight + arch * 95 + Math.sin(tSec * 2.2) * 8,
+            baseRight + arch * 28 + Math.cos(tSec * 2.0) * 12,
+            baseRight - arch * 42 + Math.sin(tSec * 2.5 + 1.1) * 14,
+            baseRight - arch * 88 + Math.cos(tSec * 2.1 + 2.0) * 12,
             baseRight - arch * 125 + Math.sin(tSec * 1.9 + 0.6) * 8,
           ];
           const clamped: [number, number, number, number, number] =
@@ -188,17 +227,49 @@ export function AuthShell({
                   820 - edges[4],
                 ];
 
+          const rawCenter = rawProgress > 0.46 ? Math.min(1, (rawProgress - 0.46) / 0.54) : 0;
+          const centerPortalProgress = easeOutCubic(rawCenter);
           const leadX = dir === 'to-left' ? clamped[3] : clamped[1];
-          const droplets = [
-            { x: leadX - (dir === 'to-left' ? 32 : -32), y: 245, r: 7, opacity: 0.92 * arch },
-            { x: leadX - (dir === 'to-left' ? 54 : -54), y: 318, r: 4.5, opacity: 0.85 * arch },
-            { x: leadX - (dir === 'to-left' ? 24 : -24), y: 412, r: 6, opacity: 0.9 * arch },
-          ];
+          const droplets =
+            rawCenter > 0
+              ? [
+                  {
+                    x: 410 - (90 + centerPortalProgress * 225),
+                    y: 270 - (60 + centerPortalProgress * 150),
+                    r: 8,
+                    opacity: 0.9 * centerPortalProgress,
+                  },
+                  {
+                    x: 410 + (95 + centerPortalProgress * 225),
+                    y: 270 - (65 + centerPortalProgress * 145),
+                    r: 7,
+                    opacity: 0.9 * centerPortalProgress,
+                  },
+                  {
+                    x: 410 - (100 + centerPortalProgress * 220),
+                    y: 270 + (62 + centerPortalProgress * 150),
+                    r: 7.5,
+                    opacity: 0.9 * centerPortalProgress,
+                  },
+                  {
+                    x: 410 + (100 + centerPortalProgress * 225),
+                    y: 270 + (68 + centerPortalProgress * 142),
+                    r: 8.5,
+                    opacity: 0.9 * centerPortalProgress,
+                  },
+                ]
+              : [
+                  { x: leadX - (dir === 'to-left' ? 32 : -32), y: 245, r: 7, opacity: 0.92 * arch },
+                  { x: leadX - (dir === 'to-left' ? 54 : -54), y: 318, r: 4.5, opacity: 0.85 * arch },
+                  { x: leadX - (dir === 'to-left' ? 24 : -24), y: 412, r: 6, opacity: 0.9 * arch },
+                ];
           setFrame({
             anchor: dir === 'to-left' ? 'right' : 'left',
             edges: clamped,
             droplets,
-            contentOpacity: Math.max(0, 1 - rawProgress * 2.4),
+            contentOpacity: Math.max(0, 1 - rawProgress * 2.8),
+            centerPortalProgress,
+            centerPhase: tSec * 1.8,
           });
         } else {
           // Flip mode: 0..0.52 viscous pour floods across card; 0.52..1.0 settles softly to opposite side
@@ -221,6 +292,8 @@ export function AuthShell({
                   { x: base - arch * 98, y: 350, r: 4.5, opacity: 0.85 * arch },
                 ],
                 contentOpacity: Math.max(0, 1 - p * 1.9),
+                centerPortalProgress: 0,
+                centerPhase: 0,
               });
             } else {
               const base = 405 + p * 490;
@@ -238,6 +311,8 @@ export function AuthShell({
                   { x: base + arch * 98, y: 350, r: 4.5, opacity: 0.85 * arch },
                 ],
                 contentOpacity: Math.max(0, 1 - p * 1.9),
+                centerPortalProgress: 0,
+                centerPhase: 0,
               });
             }
           } else {
@@ -260,6 +335,8 @@ export function AuthShell({
                   { x: base + 26, y: 222, r: 3, opacity: 0.7 * p },
                 ],
                 contentOpacity: p,
+                centerPortalProgress: 0,
+                centerPhase: 0,
               });
             } else {
               // Anchor is now Right (x=820), left edge settles gently from -60 -> 412
@@ -278,6 +355,8 @@ export function AuthShell({
                   { x: base - 26, y: 222, r: 3, opacity: 0.7 * p },
                 ],
                 contentOpacity: p,
+                centerPortalProgress: 0,
+                centerPhase: 0,
               });
             }
           }
@@ -300,6 +379,8 @@ export function AuthShell({
               { x: b - 22 + w1 * 0.5, y: 196 + Math.cos(tSec * 1.1) * 4, r: 3, opacity: 0.72 },
             ],
             contentOpacity: 1,
+            centerPortalProgress: 0,
+            centerPhase: 0,
           });
         } else {
           const b = 408 + surgePx;
@@ -311,6 +392,8 @@ export function AuthShell({
               { x: b + 22 - w1 * 0.5, y: 196 + Math.cos(tSec * 1.1) * 4, r: 3, opacity: 0.72 },
             ],
             contentOpacity: 1,
+            centerPortalProgress: 0,
+            centerPhase: 0,
           });
         }
       }
@@ -323,6 +406,16 @@ export function AuthShell({
   }, [idleAnchor, isSurging]);
 
   const liquidPath = buildSmoothWavePath(frame.anchor, frame.edges);
+  const portalActive = frame.centerPortalProgress > 0.01;
+  const centerHolePath = portalActive
+    ? buildCenterHoleBlob(
+        410,
+        270,
+        40 + frame.centerPortalProgress * 285,
+        30 + frame.centerPortalProgress * 195,
+        frame.centerPhase,
+      )
+    : null;
 
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#f4f5f7] px-4 py-10">
@@ -441,9 +534,19 @@ export function AuthShell({
                 <stop offset="75%" stopColor="#b5ff00" />
                 <stop offset="100%" stopColor="#93e300" />
               </radialGradient>
+              {centerHolePath ? (
+                <mask id="cms-card-center-hole">
+                  <rect x="0" y="0" width="820" height="540" fill="white" />
+                  <path d={centerHolePath} fill="black" />
+                </mask>
+              ) : null}
             </defs>
 
-            <path d={liquidPath} fill="url(#cms-liquid-pool)" />
+            <path
+              d={liquidPath}
+              fill="url(#cms-liquid-pool)"
+              mask={centerHolePath ? 'url(#cms-card-center-hole)' : undefined}
+            />
 
             {frame.droplets.map((drop, index) => (
               <circle
@@ -456,6 +559,32 @@ export function AuthShell({
               />
             ))}
           </svg>
+
+          {/* Center Panel Emerging smoothly as liquid disperses toward all 4 sides */}
+          {portalActive ? (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-[15] hidden items-center justify-center bg-white/95 md:flex"
+              style={{
+                opacity: Math.min(1, frame.centerPortalProgress * 1.4),
+              }}
+            >
+              <div
+                className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200/80 bg-white px-8 py-6 text-center shadow-lg transition-transform duration-300"
+                style={{
+                  transform: `scale(${0.86 + frame.centerPortalProgress * 0.14})`,
+                }}
+              >
+                <BrandMark />
+                <p className="text-sm font-semibold text-[#111214]">
+                  Opening your workspace...
+                </p>
+                <div className="h-1.5 w-36 overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-full w-2/3 animate-pulse rounded-full bg-[#9ef000]" />
+                </div>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         {footer ? (

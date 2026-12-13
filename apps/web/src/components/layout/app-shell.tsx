@@ -1,9 +1,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { LiquidDisperseReveal } from '@/components/layout/liquid-disperse-reveal';
 import { DesktopSidebar, MobileNavDrawer } from '@/components/layout/sidebar-nav';
 import { type ShellUserInfo, Topbar } from '@/components/layout/topbar';
 import { filterNavigationForRoles } from '@/lib/navigation';
+import { cn } from '@/lib/utils';
 import { useUiStore } from '@/stores/ui-store';
 
 export interface AppShellProps {
@@ -25,13 +27,15 @@ export function AppShell({
 }: AppShellProps) {
   const sidebarCollapsed = useUiStore((state) => state.sidebarCollapsed);
   const mobileNavOpen = useUiStore((state) => state.mobileNavOpen);
+  const postLoginLiquidReveal = useUiStore((state) => state.postLoginLiquidReveal);
   const toggleSidebarCollapsed = useUiStore((state) => state.toggleSidebarCollapsed);
   const setMobileNavOpen = useUiStore((state) => state.setMobileNavOpen);
 
   const sections = filterNavigationForRoles(user.roles);
 
   return (
-    <div className="flex min-h-screen overflow-x-hidden bg-background text-foreground">
+    <div className="relative flex min-h-screen overflow-x-hidden bg-background text-foreground">
+      <LiquidDisperseReveal />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
@@ -61,7 +65,13 @@ export function AppShell({
           onOpenMobileNav={() => setMobileNavOpen(true)}
           onSignOut={onSignOut}
         />
-        <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
+        <main
+          id="main-content"
+          className={cn(
+            'mx-auto w-full max-w-7xl flex-1 p-4 transition-transform duration-700 ease-out sm:p-6 lg:p-8',
+            postLoginLiquidReveal ? 'scale-[0.97]' : 'scale-100',
+          )}
+        >
           {children}
         </main>
       </div>

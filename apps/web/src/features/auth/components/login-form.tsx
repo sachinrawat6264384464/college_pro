@@ -15,6 +15,7 @@ import { getFriendlyErrorMessage } from '@/lib/api-error';
 import { getSafeRedirectPath } from '@/lib/redirect-utils';
 import { useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
+import { useUiStore } from '@/stores/ui-store';
 
 export function LoginForm({
   onForgotPasswordClick,
@@ -53,6 +54,10 @@ export function LoginForm({
   });
 
   useEffect(() => {
+    router.prefetch?.(nextPath);
+  }, [nextPath, router]);
+
+  useEffect(() => {
     if (status === 'authenticated' && !holdingForSweepRef.current) {
       router.replace(nextPath);
     }
@@ -67,6 +72,7 @@ export function LoginForm({
       toast.success('Signed in', 'Welcome back to CampusCore.');
       if (onSignInSuccessSweep) {
         await onSignInSuccessSweep();
+        useUiStore.getState().triggerPostLoginLiquidReveal();
       }
       router.replace(nextPath);
     } catch {
