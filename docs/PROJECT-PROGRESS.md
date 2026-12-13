@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 5 — Stage 6 (Achievement & Certificate Screens)** — Completed & Verified (Awaiting Approval before Stage 7: Approval Workflow Screens)
+- **Phase 5 — Stage 7 (Approval Workflow Screens)** — Completed & Verified (Awaiting Approval before Stage 8: Notifications & Announcements Screens)
 
 ## Completed Phases & Modules
 
@@ -24,7 +24,8 @@
 | **Phase 5 — Stage 3** | **API Client & Authentication Integration** (`apiFetch` + single-flight refresh, in-memory `useAuthStore`, `AuthProvider`, `ProtectedRoute`, `ForbiddenView`, `/login`, `/forgot-password`, `/reset-password`, `/unauthorized`, `/profile` sessions & change password) | **Completed (Approved)** | Approved (`ebc1a07`). |
 | **Phase 5 — Stage 4** | **Role-Based Navigation & Dashboards** (Live unread notification badge in `AppShell`, `StatusBarChart` Recharts wrapper, dedicated real-API dashboards for `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `FACULTY`, `STUDENT`, `AUDITOR`) | **Completed (Approved)** | Approved (`170b8fc`). |
 | **Phase 5 — Stage 5** | **Core Management Screens** (`/users`, `/departments`, `/academic`, `/coordinators`, `/students`, `/students/[id]`, `/students/bulk-import`, student self contact edit in `/profile`) | **Completed (Approved)** | Approved (`69a077d`). |
-| **Phase 5 — Stage 6** | **Achievement & Certificate Screens** (`/submissions`, `/submissions/directory`, `/submissions/[id]`, `CategoriesCatalogPanel`, `CertificateManagerCard` signed preview/download + SHA-256 duplicate inspection + replace/remove/archive) | **Completed (Awaiting Approval)** | Preserved signed delivery without `storagePublicId` exposure, Faculty certificate restriction, and late/deadline indicators; `typecheck`, `lint`, `@cms/web` (`28/28`), `@cms/api` (`105/105` unit, `32/32` E2E), and builds passed. Stage 7 pending approval. |
+| **Phase 5 — Stage 6** | **Achievement & Certificate Screens** (`/submissions`, `/submissions/directory`, `/submissions/[id]`, `CategoriesCatalogPanel`, `CertificateManagerCard` signed preview/download + SHA-256 duplicate inspection + replace/remove/archive) | **Completed (Approved)** | Approved (`593579d`). |
+| **Phase 5 — Stage 7** | **Approval Workflow Screens** (`/reviews`, `/reviews/[id]`, scoped queue filters, duplicate SHA-256 warning surface, `start-review`, `approve`, `reject`, `request-correction`, audited Admin `override`, HOD/Auditor read-only monitoring) | **Completed (Awaiting Approval)** | Enforced remarks/override validation, signed certificate preview, and RBAC separation; `typecheck`, `lint`, `@cms/web` (`31/31`), `@cms/api` (`105/105` unit, `32/32` E2E), and builds passed. Stage 8 pending approval. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.
