@@ -1,19 +1,23 @@
+import { AuthShell } from '@/components/layout/auth-shell';
+import { Badge } from '@/components/ui/badge';
+
 export default function HomePage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-background px-6 py-16">
-      <div className="w-full max-w-xl rounded-lg border bg-card p-8 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Institutional Portal
-        </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
-          College Management System
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-          Multi-department academic structure, student achievement submissions, and certificate
-          verification platform. Sign in with your institutional account once authentication
-          modules are enabled in Phase 3.
+    <AuthShell
+      title="Institutional Portal"
+      description="Multi-department academic structure, student achievement submissions, and certificate verification platform."
+      footer="Phase 5 Stage 2: Shared Design System & Application Shell ready. Authentication routes will be enabled in Stage 3."
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="info">Design System Active</Badge>
+          <Badge variant="outline">RBAC & Scope-Ready</Badge>
+        </div>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          All backend APIs (`/api/v1`) and Neon PostgreSQL services are online. Role-based dashboards
+          and sign-in workflows are being integrated sequentially.
         </p>
       </div>
-    </main>
+    </AuthShell>
   );
 }
