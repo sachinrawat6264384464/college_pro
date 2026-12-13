@@ -239,7 +239,31 @@ describe('Role Dashboards & Recharts Wrapper', () => {
         );
       }
       if (url.includes('/coordinators/my-students')) {
-        return jsonResponse([], { page: 1, limit: 5, total: 64, totalPages: 13 });
+        return jsonResponse(
+          [
+            {
+              id: 'enr-coord-1',
+              status: EnrollmentStatus.ACTIVE,
+              branch: { id: 'br-1', code: 'CSE', name: 'B.Tech CSE' },
+              academicYear: { id: 'ay-1', label: '2026-27' },
+              section: { id: 'sec-1', name: 'A' },
+              semester: { id: 'sem-1', number: 1, name: 'Odd Semester 2026' },
+              student: {
+                id: 'stu-coord-1',
+                enrollmentNumber: '2026CSE014',
+                rollNumber: 'CSE-14',
+                status: StudentStatus.ACTIVE,
+                user: {
+                  id: 'u-rohan',
+                  fullName: 'Rohan Das',
+                  email: 'rohan@college.edu',
+                  phone: null,
+                },
+              },
+            },
+          ],
+          { page: 1, limit: 5, total: 64, totalPages: 13 },
+        );
       }
       if (url.includes('/coordinators/workload')) {
         return jsonResponse([
@@ -320,6 +344,8 @@ describe('Role Dashboards & Recharts Wrapper', () => {
     renderDashboardForRole(RoleCode.DEPARTMENT_COORDINATOR, 'coord-1', 'Prof. Sen');
     expect(await screen.findByText('Department Coordinator Workspace')).toBeInTheDocument();
     expect(await screen.findByText(/CSE \/ CSE \/ 2026-27 \/ Sec A/)).toBeInTheDocument();
+    expect(await screen.findByText('Rohan Das')).toBeInTheDocument();
+    expect(screen.getByText(/2026CSE014/)).toBeInTheDocument();
 
     // Faculty (verify zero forbidden /reviews/queue or /audit-logs calls triggered for Faculty)
     calledUrls.length = 0;

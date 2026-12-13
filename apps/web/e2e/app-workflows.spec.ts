@@ -514,8 +514,29 @@ async function setupMockApi(
     if (path === '/coordinators/my-students' && method === 'GET') {
       return respondJson(route, 200, {
         success: true,
-        data: [],
-        meta: { page: 1, limit: 10, total: 48, totalPages: 5 },
+        data: [
+          {
+            id: 'enr-1',
+            status: EnrollmentStatus.ACTIVE,
+            branch: { id: 'br-cse', code: 'CSE', name: 'B.Tech CSE' },
+            academicYear: { id: 'ay-1', label: '2026-2027' },
+            section: { id: 'sec-a', name: 'A' },
+            semester: { id: 'sem-1', number: 1, name: 'Odd Semester 2026' },
+            student: {
+              id: 'stu-1',
+              enrollmentNumber: '2026CSE001',
+              rollNumber: 'CSE-01',
+              status: StudentStatus.ACTIVE,
+              user: {
+                id: 'u-stu',
+                fullName: 'Aarav Sharma',
+                email: 'student@college.edu',
+                phone: '+91-9876543210',
+              },
+            },
+          },
+        ],
+        meta: { page: 1, limit: 10, total: 1, totalPages: 1 },
       });
     }
 
@@ -918,6 +939,10 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
         institution: INSTITUTION,
       },
     });
+
+    await page.goto('/dashboard');
+    await expect(page.getByText('Department Coordinator Workspace')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Aarav Sharma' })).toBeVisible();
 
     await page.goto('/reviews');
     await expect(page.getByRole('heading', { name: 'Review Queue' })).toBeVisible();

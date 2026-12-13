@@ -47,6 +47,27 @@ export interface CoordinatorAssignmentItem {
   coordinator: { id: string; fullName: string; email: string };
 }
 
+export interface CoordinatorAssignedStudentItem {
+  id: string;
+  status: EnrollmentStatus;
+  branch: { id: string; code: string; name: string };
+  academicYear: { id: string; label: string };
+  section: { id: string; name: string };
+  semester: { id: string; number: number; name: string } | null;
+  student: {
+    id: string;
+    enrollmentNumber: string;
+    rollNumber: string | null;
+    status: StudentStatus;
+    user: {
+      id: string;
+      fullName: string;
+      email: string;
+      phone: string | null;
+    };
+  };
+}
+
 export interface SemesterListItem {
   id: string;
   number: number;
@@ -188,8 +209,12 @@ export const dashboardApi = {
     return { items: res.data, meta: res.meta ?? defaultMeta(res.data.length) };
   },
 
-  async getCoordinatorMyStudents(limit = 5): Promise<ListWithMeta<StudentSummaryItem>> {
-    const res = await apiFetch<StudentSummaryItem[]>(`/coordinators/my-students?limit=${limit}`);
+  async getCoordinatorMyStudents(
+    limit = 5,
+  ): Promise<ListWithMeta<CoordinatorAssignedStudentItem>> {
+    const res = await apiFetch<CoordinatorAssignedStudentItem[]>(
+      `/coordinators/my-students?limit=${limit}`,
+    );
     return { items: res.data, meta: res.meta ?? defaultMeta(res.data.length) };
   },
 

@@ -160,17 +160,26 @@ export function CoordinatorDashboard({ userId, fullName }: { userId: string; ful
               <p className="text-sm text-muted-foreground">No assigned students found.</p>
             ) : (
               <ul className="divide-y">
-                {myStudents.items.map((student) => (
-                  <li key={student.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-foreground">{student.user.fullName}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {student.enrollmentNumber} • {student.user.email}
-                      </p>
-                    </div>
-                    <Badge variant="outline">{student.status}</Badge>
-                  </li>
-                ))}
+                {myStudents.items.map((enrollment) => {
+                  const stu = enrollment.student;
+                  return (
+                    <li key={enrollment.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                      <div className="min-w-0">
+                        <Link
+                          href={`/students/${stu.id}`}
+                          className="block truncate font-medium text-foreground hover:underline"
+                        >
+                          {stu.user.fullName}
+                        </Link>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {stu.enrollmentNumber} • {enrollment.branch.code} Sec {enrollment.section.name} •{' '}
+                          {stu.user.email}
+                        </p>
+                      </div>
+                      <Badge variant="outline">{stu.status}</Badge>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>
