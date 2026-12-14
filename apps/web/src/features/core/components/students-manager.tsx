@@ -44,7 +44,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function StudentsManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);

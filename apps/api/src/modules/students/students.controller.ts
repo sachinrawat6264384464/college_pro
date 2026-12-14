@@ -77,7 +77,7 @@ export class StudentsController {
   }
 
   @Post('bulk-import/preview')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -97,7 +97,7 @@ export class StudentsController {
   }
 
   @Post('bulk-import/commit')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
@@ -126,14 +126,7 @@ export class StudentsController {
 
   @Get()
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.FACULTY,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_READ)
   @CheckScope({
     accessType: 'READ',
@@ -168,7 +161,7 @@ export class StudentsController {
   }
 
   @Post()
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiOperation({ summary: 'Create a student account, profile, and initial enrollment' })
   async create(
@@ -180,7 +173,7 @@ export class StudentsController {
   }
 
   @Patch(':id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiOperation({ summary: 'Admin update of student profile details' })
   async update(
@@ -193,7 +186,7 @@ export class StudentsController {
   }
 
   @Post(':id/enrollments')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiOperation({ summary: 'Promote/enroll student into next semester/year while preserving history' })
   async promoteEnrollment(
@@ -206,7 +199,7 @@ export class StudentsController {
   }
 
   @Patch(':id/status')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiOperation({ summary: 'Update student lifecycle status (ACTIVE/GRADUATED/SUSPENDED/DROPPED/ARCHIVED)' })
   async updateStatus(
@@ -219,7 +212,7 @@ export class StudentsController {
   }
 
   @Delete(':id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
   @ApiOperation({ summary: 'Soft-delete / archive student profile and deactivate account' })
   async archive(

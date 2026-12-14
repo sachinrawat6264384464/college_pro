@@ -89,14 +89,7 @@ export class CertificatesController {
 
   @Get('submissions/:submissionId/certificates')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.STUDENT,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR, RoleCode.STUDENT)
   @RequirePermissions(PermissionCode.CERTIFICATES_READ)
   @CheckScope({
     accessType: 'READ',
@@ -117,14 +110,7 @@ export class CertificatesController {
 
   @Get('certificates/:id')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.STUDENT,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR, RoleCode.STUDENT)
   @RequirePermissions(PermissionCode.CERTIFICATES_READ)
   @CheckScope({
     accessType: 'READ',
@@ -145,14 +131,7 @@ export class CertificatesController {
 
   @Get('certificates/:id/download')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.STUDENT,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR, RoleCode.STUDENT)
   @RequirePermissions(PermissionCode.CERTIFICATES_READ)
   @CheckScope({
     accessType: 'READ',
@@ -180,13 +159,7 @@ export class CertificatesController {
 
   @Get('certificates/:id/duplicates')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.CERTIFICATES_READ)
   @CheckScope({
     accessType: 'READ',
@@ -270,7 +243,7 @@ export class CertificatesController {
 
   @Post('certificates/:id/archive')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.SUBMISSIONS_OVERRIDE)
   @CheckScope({
     accessType: 'WRITE',

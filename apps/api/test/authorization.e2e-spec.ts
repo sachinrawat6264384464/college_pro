@@ -32,14 +32,14 @@ import { PermissionCode } from '../src/modules/authorization/rbac-policy';
 @UseGuards(ScopeGuard)
 class AuthzTestHarnessController {
   @Get('institution-admin')
-  @Roles(RoleCode.SUPER_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
   getInstitutionAdminOnly() {
     return { scope: 'institution' };
   }
 
   @Post('departments/:departmentId/manage')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @CheckScope({ accessType: 'WRITE' })
   manageDepartment(@Param('departmentId') departmentId: string) {
@@ -131,9 +131,6 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
   const secMechAId = '45454545-4545-4454-8454-454545454545';
 
   const usersMap = new Map<string, { id: string; email: string; roles: RoleCode[] }>([
-    ['super-1', { id: 'super-1', email: 'super@college.edu', roles: [RoleCode.SUPER_ADMIN] }],
-    ['admin-1', { id: 'admin-1', email: 'admin@college.edu', roles: [RoleCode.COLLEGE_ADMIN] }],
-    ['hod-cs', { id: 'hod-cs', email: 'hod.cs@college.edu', roles: [RoleCode.HOD] }],
     [
       'coord-cs-a',
       {
@@ -142,10 +139,8 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
         roles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
     ],
-    ['fac-cs', { id: 'fac-cs', email: 'faculty.cs@college.edu', roles: [RoleCode.FACULTY] }],
     ['stu-1', { id: 'stu-1', email: 'stu1@college.edu', roles: [RoleCode.STUDENT] }],
     ['stu-2', { id: 'stu-2', email: 'stu2@college.edu', roles: [RoleCode.STUDENT] }],
-    ['auditor-1', { id: 'auditor-1', email: 'auditor@college.edu', roles: [RoleCode.AUDITOR] }],
   ]);
 
   const studentProfiles = [
@@ -341,26 +336,31 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
     securityEvents.length = 0;
   });
 
-  it('rejects unauthenticated requests with 401 and blocks vertical escalation with 403', async () => {
+  it('rejects unauthenticated requests with 401 and blocks Student vertical escalation with 403', async () => {
     await request(app.getHttpServer()).get('/api/v1/test-authz/institution-admin').expect(401);
 
-    const adminToken = await tokenFor('admin-1');
-    const superToken = await tokenFor('super-1');
+    const stuToken = await tokenFor('stu-1');
+    const coordToken = await tokenFor('coord-cs-a');
 
-    // College Admin cannot access Super Admin institutional management
+    // Student cannot access Coordinator institutional management
     await request(app.getHttpServer())
       .get('/api/v1/test-authz/institution-admin')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${stuToken}`)
       .expect(403);
 
     await request(app.getHttpServer())
       .get('/api/v1/test-authz/institution-admin')
-      .set('Authorization', `Bearer ${superToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
   });
 
-  it('enforces strict Coordinator section isolation (allowed in Section A, 403 in Section B & Mech)', async () => {
+  it('grants Department Coordinator institution-wide read, manage, and review access', async () => {
     const coordToken = await tokenFor('coord-cs-a');
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/test-authz/departments/${deptCsId}/manage`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(201);
 
     await request(app.getHttpServer())
       .get(`/api/v1/test-authz/sections/${secCsAId}/students`)
@@ -368,87 +368,25 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
       .expect(200);
 
     await request(app.getHttpServer())
-      .post(`/api/v1/test-authz/sections/${secCsAId}/review`)
+      .get(`/api/v1/test-authz/sections/${secMechAId}/students`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(201);
-
-    // Horizontal isolation: same branch, unassigned Section B -> 403
-    await request(app.getHttpServer())
-      .get(`/api/v1/test-authz/sections/${secCsBId}/students`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
+      .expect(200);
 
     await request(app.getHttpServer())
       .post(`/api/v1/test-authz/sections/${secCsBId}/review`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    // Other department section -> 403
-    await request(app.getHttpServer())
-      .get(`/api/v1/test-authz/sections/${secMechAId}/students`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    // Student in Section A -> 200; Student in Section B -> 403
-    await request(app.getHttpServer())
-      .get('/api/v1/test-authz/students/prof-stu-1')
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(200);
+      .expect(201);
 
     await request(app.getHttpServer())
       .get('/api/v1/test-authz/students/prof-stu-2')
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    expect(securityEvents.some((e) => e.eventType === 'AUTHORIZATION_SCOPE_DENIED')).toBe(true);
-  });
-
-  it('enforces HOD department monitoring (read-only) and blocks HOD from foreign dept or reviews', async () => {
-    const hodToken = await tokenFor('hod-cs');
-
-    await request(app.getHttpServer())
-      .get(`/api/v1/test-authz/departments/${deptCsId}/monitor`)
-      .set('Authorization', `Bearer ${hodToken}`)
       .expect(200);
-
-    await request(app.getHttpServer())
-      .get(`/api/v1/test-authz/departments/${deptMechId}/monitor`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(403);
-
-    await request(app.getHttpServer())
-      .post(`/api/v1/test-authz/sections/${secCsAId}/review`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(403);
-
-    await request(app.getHttpServer())
-      .post(`/api/v1/test-authz/departments/${deptCsId}/manage`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(403);
   });
 
-  it('enforces Faculty read-only access and Student self-only isolation (anti-IDOR)', async () => {
-    const facultyToken = await tokenFor('fac-cs');
+  it('enforces Student self-only isolation (anti-IDOR) and blocks admin/review endpoints', async () => {
     const studentToken = await tokenFor('stu-1');
-    const auditorToken = await tokenFor('auditor-1');
 
-    // Faculty: read assigned dept student/section -> 200; foreign dept -> 403; write -> 403
-    await request(app.getHttpServer())
-      .get('/api/v1/test-authz/students/prof-stu-1')
-      .set('Authorization', `Bearer ${facultyToken}`)
-      .expect(200);
-
-    await request(app.getHttpServer())
-      .get(`/api/v1/test-authz/sections/${secMechAId}/students`)
-      .set('Authorization', `Bearer ${facultyToken}`)
-      .expect(403);
-
-    await request(app.getHttpServer())
-      .post(`/api/v1/test-authz/sections/${secCsAId}/review`)
-      .set('Authorization', `Bearer ${facultyToken}`)
-      .expect(403);
-
-    // Student: self profile read/contact update -> 200; foreign student -> 403; section list -> 403
+    // Student: self profile read/contact update -> 200; foreign student -> 403; section/review/manage -> 403
     await request(app.getHttpServer())
       .get('/api/v1/test-authz/students/prof-stu-1')
       .set('Authorization', `Bearer ${studentToken}`)
@@ -474,15 +412,14 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
       .set('Authorization', `Bearer ${studentToken}`)
       .expect(403);
 
-    // Auditor: global read -> 200; write -> 403
     await request(app.getHttpServer())
-      .get('/api/v1/test-authz/students/prof-stu-2')
-      .set('Authorization', `Bearer ${auditorToken}`)
-      .expect(200);
+      .post(`/api/v1/test-authz/sections/${secCsAId}/review`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(403);
 
     await request(app.getHttpServer())
       .post(`/api/v1/test-authz/departments/${deptCsId}/manage`)
-      .set('Authorization', `Bearer ${auditorToken}`)
+      .set('Authorization', `Bearer ${studentToken}`)
       .expect(403);
   });
 });

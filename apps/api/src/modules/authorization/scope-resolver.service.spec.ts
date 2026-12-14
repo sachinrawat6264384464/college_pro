@@ -8,7 +8,6 @@ describe('ScopeResolverService', () => {
   const mockPrisma = {
     department: { findMany: jest.fn(), findFirst: jest.fn() },
     coordinatorAssignment: { findMany: jest.fn() },
-    facultyProfile: { findMany: jest.fn() },
     studentProfile: { findFirst: jest.fn() },
     user: { findFirst: jest.fn() },
     section: { findFirst: jest.fn() },
@@ -24,7 +23,24 @@ describe('ScopeResolverService', () => {
     service = new ScopeResolverService(mockPrisma as unknown as PrismaService);
   });
 
-  it('builds fail-closed Prisma enrollment filter for Coordinator with section & year isolation', () => {
+  it('resolves institution-wide read and write access for DEPARTMENT_COORDINATOR', async () => {
+    mockPrisma.coordinatorAssignment.findMany.mockResolvedValueOnce([]);
+    const scope = await service.resolveForUser({
+      userId: 'coord-1',
+      institutionId: 'inst-1',
+      email: 'coord@college.edu',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    });
+
+    expect(scope.isGlobalRead).toBe(true);
+    expect(scope.isGlobalWrite).toBe(true);
+    expect(service.buildEnrollmentWhereFilter(scope)).toEqual({
+      deletedAt: null,
+      student: { institutionId: 'inst-1', deletedAt: null },
+    });
+  });
+
+  it('builds fail-closed Prisma enrollment filter when scoped rules are explicitly evaluated', () => {
     const scope: ResolvedAccessScope = {
       userId: 'coord-1',
       institutionId: 'inst-1',
@@ -60,125 +76,32 @@ describe('ScopeResolverService', () => {
     });
   });
 
-  it('returns impossible Prisma filter when scoped user has zero assignments', () => {
-    const emptyCoordScope: ResolvedAccessScope = {
-      userId: 'coord-empty',
-      institutionId: 'inst-1',
-      roles: [RoleCode.DEPARTMENT_COORDINATOR],
-      isGlobalRead: false,
-      isGlobalWrite: false,
-      hodDepartmentIds: [],
-      coordinatorAssignments: [],
-      facultyDepartmentIds: [],
-      studentProfileId: null,
-    };
-
-    expect(service.buildEnrollmentWhereFilter(emptyCoordScope)).toEqual({ id: { in: [] } });
-  });
-
-  it('blocks Coordinator from unassigned section, unassigned year, and inconsistent forged parent IDs', async () => {
+  it('enforces Coordinator institutional access and blocks cross-institution targets', async () => {
     const coordScope: ResolvedAccessScope = {
       userId: 'coord-1',
       institutionId: 'inst-1',
       roles: [RoleCode.DEPARTMENT_COORDINATOR],
-      isGlobalRead: false,
-      isGlobalWrite: false,
+      isGlobalRead: true,
+      isGlobalWrite: true,
       hodDepartmentIds: [],
-      coordinatorAssignments: [
-        {
-          assignmentId: 'assign-1',
-          departmentId: 'dept-cs',
-          branchId: 'branch-csai',
-          academicYearId: 'year-2026',
-          sectionId: 'sec-a',
-        },
-      ],
+      coordinatorAssignments: [],
       facultyDepartmentIds: [],
       studentProfileId: null,
     };
 
-    // Allowed: exact assigned section
-    mockPrisma.section.findFirst.mockResolvedValueOnce({
-      id: 'sec-a',
-      branchId: 'branch-csai',
-      academicYearId: 'year-2026',
-      branch: { program: { id: 'prog-btech', departmentId: 'dept-cs' } },
-    });
-    await expect(
-      service.verifyTargetAccess(coordScope, { sectionId: 'sec-a' }, {}, 'READ'),
-    ).resolves.toBeUndefined();
-
-    // Denied: section B in same branch/dept
-    mockPrisma.section.findFirst.mockResolvedValueOnce({
-      id: 'sec-b',
-      branchId: 'branch-csai',
-      academicYearId: 'year-2026',
-      branch: { program: { id: 'prog-btech', departmentId: 'dept-cs' } },
-    });
-    await expect(
-      service.verifyTargetAccess(coordScope, { sectionId: 'sec-b' }, {}, 'READ'),
-    ).rejects.toThrow(ForbiddenException);
-
-    // Denied: client passes section sec-a while forging a different departmentId
-    mockPrisma.section.findFirst.mockResolvedValueOnce({
-      id: 'sec-a',
-      branchId: 'branch-csai',
-      academicYearId: 'year-2026',
-      branch: { program: { id: 'prog-btech', departmentId: 'dept-cs' } },
-    });
-    await expect(
-      service.verifyTargetAccess(
-        coordScope,
-        { sectionId: 'sec-a', departmentId: 'dept-mech' },
-        {},
-        'READ',
-      ),
-    ).rejects.toThrow(ForbiddenException);
-
-    // Denied: section-restricted coordinator accessing whole department without allowNarrowedParentList
     mockPrisma.department.findFirst.mockResolvedValueOnce({ id: 'dept-cs' });
     await expect(
-      service.verifyTargetAccess(coordScope, { departmentId: 'dept-cs' }, {}, 'READ'),
+      service.verifyTargetAccess(coordScope, { departmentId: 'dept-cs' }, {}, 'WRITE'),
+    ).resolves.toBeUndefined();
+
+    // Denied: department belongs to a foreign institution
+    mockPrisma.department.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      service.verifyTargetAccess(coordScope, { departmentId: 'dept-foreign' }, {}, 'READ'),
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('blocks HOD and Faculty on WRITE and blocks Student from foreign studentId', async () => {
-    const hodScope: ResolvedAccessScope = {
-      userId: 'hod-1',
-      institutionId: 'inst-1',
-      roles: [RoleCode.HOD],
-      isGlobalRead: false,
-      isGlobalWrite: false,
-      hodDepartmentIds: ['dept-cs'],
-      coordinatorAssignments: [],
-      facultyDepartmentIds: [],
-      studentProfileId: null,
-    };
-
-    mockPrisma.department.findFirst.mockResolvedValue({ id: 'dept-cs' });
-    await expect(
-      service.verifyTargetAccess(hodScope, { departmentId: 'dept-cs' }, {}, 'READ'),
-    ).resolves.toBeUndefined();
-    await expect(
-      service.verifyTargetAccess(hodScope, { departmentId: 'dept-cs' }, {}, 'WRITE'),
-    ).rejects.toThrow(ForbiddenException);
-
-    const facultyScope: ResolvedAccessScope = {
-      userId: 'fac-1',
-      institutionId: 'inst-1',
-      roles: [RoleCode.FACULTY],
-      isGlobalRead: false,
-      isGlobalWrite: false,
-      hodDepartmentIds: [],
-      coordinatorAssignments: [],
-      facultyDepartmentIds: ['dept-cs'],
-      studentProfileId: null,
-    };
-
-    await expect(
-      service.verifyTargetAccess(facultyScope, { departmentId: 'dept-cs' }, {}, 'WRITE'),
-    ).rejects.toThrow(ForbiddenException);
-
+  it('blocks Student from foreign studentId and academic containers (anti-IDOR)', async () => {
     const studentScope: ResolvedAccessScope = {
       userId: 'stu-user-1',
       institutionId: 'inst-1',
@@ -201,7 +124,7 @@ describe('ScopeResolverService', () => {
       ),
     ).resolves.toBeUndefined();
 
-    // Denied: foreign studentId (anti-IDOR)
+    // Denied: foreign studentId
     mockPrisma.studentProfile.findFirst.mockResolvedValueOnce(null);
     await expect(
       service.verifyTargetAccess(
@@ -211,27 +134,16 @@ describe('ScopeResolverService', () => {
         'READ',
       ),
     ).rejects.toThrow(ForbiddenException);
-  });
 
-  it('denies Auditor WRITE access even though Auditor has global read access', async () => {
-    const auditorScope: ResolvedAccessScope = {
-      userId: 'aud-1',
-      institutionId: 'inst-1',
-      roles: [RoleCode.AUDITOR],
-      isGlobalRead: true,
-      isGlobalWrite: false,
-      hodDepartmentIds: [],
-      coordinatorAssignments: [],
-      facultyDepartmentIds: [],
-      studentProfileId: null,
-    };
-
-    mockPrisma.department.findFirst.mockResolvedValue({ id: 'dept-cs' });
+    // Denied: department WRITE
+    mockPrisma.department.findFirst.mockResolvedValueOnce({ id: 'dept-cs' });
     await expect(
-      service.verifyTargetAccess(auditorScope, { departmentId: 'dept-cs' }, {}, 'READ'),
-    ).resolves.toBeUndefined();
-    await expect(
-      service.verifyTargetAccess(auditorScope, { departmentId: 'dept-cs' }, {}, 'WRITE'),
+      service.verifyTargetAccess(
+        studentScope,
+        { departmentId: 'dept-cs' },
+        { allowSelfStudent: true },
+        'WRITE',
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 });

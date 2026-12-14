@@ -56,7 +56,7 @@ describe('Core Management Screens & Workflows', () => {
     useAuthStore.getState().clearSession(null);
   });
 
-  it('enforces read-only mode for Auditor and admin role restrictions in UsersManager', async () => {
+  it('restricts Student from User Directory management while allowing Department Coordinator full role controls', async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       jsonResponse(
@@ -64,38 +64,36 @@ describe('Core Management Screens & Workflows', () => {
           {
             id: 'u-1',
             institutionId: 'inst-1',
-            email: 'hod@college.edu',
-            fullName: 'Dr. HOD',
+            email: 'coord@college.edu',
+            fullName: 'Dr. Menon',
             phone: null,
             avatarUrl: null,
             isActive: true,
             lastLoginAt: null,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-            roles: [RoleCode.HOD],
+            roles: [RoleCode.DEPARTMENT_COORDINATOR],
           },
         ],
         { page: 1, limit: 10, total: 1, totalPages: 1 },
       ),
     );
 
-    setActor(RoleCode.AUDITOR);
+    setActor(RoleCode.STUDENT);
     const { unmount } = renderWithQuery(<UsersManager />);
 
-    expect(await screen.findByText('Dr. HOD')).toBeInTheDocument();
+    expect(await screen.findByText('Dr. Menon')).toBeInTheDocument();
     expect(screen.getByText('Read-Only Access')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create User' })).not.toBeInTheDocument();
     unmount();
 
-    setActor(RoleCode.COLLEGE_ADMIN);
+    setActor(RoleCode.DEPARTMENT_COORDINATOR);
     renderWithQuery(<UsersManager />);
     await user.click(await screen.findByRole('button', { name: 'Create User' }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    // College Admin cannot select SUPER_ADMIN or COLLEGE_ADMIN roles in create dialog
-    expect(screen.queryByLabelText('Super Admin')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('College Admin')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Department Coordinator')).toBeInTheDocument();
+    expect(screen.getByLabelText('Student')).toBeInTheDocument();
   });
 
   it('requires confirmation before closing an active semester in AcademicManager', async () => {
@@ -128,7 +126,7 @@ describe('Core Management Screens & Workflows', () => {
       return jsonResponse([], { page: 1, limit: 50, total: 0, totalPages: 1 });
     });
 
-    setActor(RoleCode.COLLEGE_ADMIN);
+    setActor(RoleCode.DEPARTMENT_COORDINATOR);
     renderWithQuery(<AcademicManager />);
 
     expect(await screen.findByText('#5 — Semester 5')).toBeInTheDocument();
@@ -195,7 +193,7 @@ describe('Core Management Screens & Workflows', () => {
       return jsonResponse({});
     });
 
-    setActor(RoleCode.COLLEGE_ADMIN);
+    setActor(RoleCode.DEPARTMENT_COORDINATOR);
     renderWithQuery(<BulkImportView />);
 
     const fileInput = screen.getByLabelText('Select CSV or XLSX import file') as HTMLInputElement;
@@ -221,7 +219,7 @@ describe('Core Management Screens & Workflows', () => {
     });
   });
 
-  it('keeps Faculty read-only on StudentDetailView and allows Student contact edits in self profile', async () => {
+  it('keeps Student read-only on StudentDetailView and allows Student contact edits in self profile', async () => {
     const user = userEvent.setup();
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -283,7 +281,7 @@ describe('Core Management Screens & Workflows', () => {
       return jsonResponse([], { page: 1, limit: 50, total: 0, totalPages: 1 });
     });
 
-    setActor(RoleCode.FACULTY);
+    setActor(RoleCode.STUDENT);
     const { unmount } = renderWithQuery(<StudentDetailView studentId="stu-1" />);
     expect(await screen.findByText(/Aarav Sharma \(2026CSE001\)/)).toBeInTheDocument();
     expect(screen.getByText('Read-Only View')).toBeInTheDocument();

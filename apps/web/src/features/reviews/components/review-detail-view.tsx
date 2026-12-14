@@ -54,7 +54,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 export function ReviewDetailView({ submissionId }: { submissionId: string }) {
   const actor = useAuthStore((state) => state.user);
   const isCoordinator = actor?.roles.includes(RoleCode.DEPARTMENT_COORDINATOR) ?? false;
-  const isAdmin = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const isAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const query = useReviewDetailQuery(submissionId);
   const mutations = useReviewMutations(submissionId);

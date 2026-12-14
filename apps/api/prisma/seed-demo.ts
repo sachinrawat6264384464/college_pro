@@ -19,39 +19,12 @@ const ROLE_USERS: Array<{
   roleDescription: string;
 }> = [
   {
-    role: RoleCode.SUPER_ADMIN,
-    email: 'superadmin@college.edu',
-    fullName: 'Dr. Arvind Mehta',
-    roleTitle: 'Super Admin',
-    roleDescription: 'Institution-wide system governance and administrator management',
-  },
-  {
-    role: RoleCode.COLLEGE_ADMIN,
-    email: 'admin@college.edu',
-    fullName: 'Meera Nair',
-    roleTitle: 'College Admin',
-    roleDescription: 'College operations, academic structure, users, coordinators, and audit oversight',
-  },
-  {
-    role: RoleCode.HOD,
-    email: 'hod.cse@college.edu',
-    fullName: 'Dr. Kavita Rao',
-    roleTitle: 'Head of Department',
-    roleDescription: 'Read-only monitoring of department achievements, participation, and coordinator activity',
-  },
-  {
     role: RoleCode.DEPARTMENT_COORDINATOR,
     email: 'coordinator.cse@college.edu',
     fullName: 'Prof. Vikram Menon',
     roleTitle: 'Department Coordinator',
-    roleDescription: 'Scope-restricted review and verification of student achievement submissions',
-  },
-  {
-    role: RoleCode.FACULTY,
-    email: 'faculty.cse@college.edu',
-    fullName: 'Prof. Sneha Joshi',
-    roleTitle: 'Faculty',
-    roleDescription: 'Read-only access to authorized student profiles and academic records',
+    roleDescription:
+      'Full institutional management, user & department administration, student review, reporting, and audit oversight',
   },
   {
     role: RoleCode.STUDENT,
@@ -59,13 +32,6 @@ const ROLE_USERS: Array<{
     fullName: 'Aarav Sharma',
     roleTitle: 'Student',
     roleDescription: 'Self-service achievement submission, certificate upload, and tracking',
-  },
-  {
-    role: RoleCode.AUDITOR,
-    email: 'auditor@college.edu',
-    fullName: 'Rakesh Kapoor',
-    roleTitle: 'Auditor',
-    roleDescription: 'Institution-wide read-only compliance and audit review access',
   },
 ];
 
@@ -158,23 +124,19 @@ async function main(): Promise<void> {
     });
   }
 
-  const hodUserId = userMap.get(RoleCode.HOD)!;
-  const adminUserId = userMap.get(RoleCode.COLLEGE_ADMIN)!;
   const coordinatorUserId = userMap.get(RoleCode.DEPARTMENT_COORDINATOR)!;
-  const facultyUserId = userMap.get(RoleCode.FACULTY)!;
   const studentUserId = userMap.get(RoleCode.STUDENT)!;
 
   const cseDept = await prisma.department.upsert({
     where: {
       institutionId_code: { institutionId: institution.id, code: 'CSE' },
     },
-    update: { name: 'Computer Science & Engineering', hodUserId, isActive: true },
+    update: { name: 'Computer Science & Engineering', isActive: true },
     create: {
       institutionId: institution.id,
       campusId: campus.id,
       code: 'CSE',
       name: 'Computer Science & Engineering',
-      hodUserId,
       isActive: true,
     },
   });
@@ -286,19 +248,6 @@ async function main(): Promise<void> {
     },
   });
 
-  await prisma.facultyProfile.upsert({
-    where: { userId: facultyUserId },
-    update: { departmentId: cseDept.id, isActive: true },
-    create: {
-      institutionId: institution.id,
-      userId: facultyUserId,
-      departmentId: cseDept.id,
-      employeeCode: 'FAC-CSE-001',
-      designation: 'Assistant Professor',
-      isActive: true,
-    },
-  });
-
   const existingCoordAssignment = await prisma.coordinatorAssignment.findFirst({
     where: {
       institutionId: institution.id,
@@ -319,7 +268,7 @@ async function main(): Promise<void> {
         branchId: cseBranch.id,
         academicYearId: academicYear.id,
         sectionId: sectionA.id,
-        assignedBy: adminUserId,
+        assignedBy: coordinatorUserId,
         isActive: true,
       },
     });

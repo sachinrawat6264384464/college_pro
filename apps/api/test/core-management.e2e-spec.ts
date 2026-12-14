@@ -26,22 +26,14 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
   const secCsUnusedId = '99999999-9999-4999-8999-999999999998';
   const sem1Id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-  const superAdminUserId = 'aaaa1111-1111-4111-8111-111111111111';
-  const adminUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
-  const hodCsUserId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   const coordCsAUserId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
-  const facultyCsUserId = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   const stuAUserId = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
   const stuBUserId = '12121212-1212-4121-8121-121212121212';
   const stuAProfileId = '23232323-2323-4232-8232-232323232323';
   const stuBProfileId = '34343434-3434-4343-8343-343434343434';
 
   const rolesTable = [
-    { id: 'role-sa', code: RoleCode.SUPER_ADMIN, name: 'Super Admin' },
-    { id: 'role-ca', code: RoleCode.COLLEGE_ADMIN, name: 'College Admin' },
-    { id: 'role-hod', code: RoleCode.HOD, name: 'HOD' },
     { id: 'role-coord', code: RoleCode.DEPARTMENT_COORDINATOR, name: 'Department Coordinator' },
-    { id: 'role-fac', code: RoleCode.FACULTY, name: 'Faculty' },
     { id: 'role-stu', code: RoleCode.STUDENT, name: 'Student' },
   ];
 
@@ -109,7 +101,7 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       campusId,
       code: 'CSE',
       name: 'Computer Science',
-      hodUserId: hodCsUserId,
+      hodUserId: null,
       isActive: true,
       deletedAt: null,
     },
@@ -497,10 +489,8 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       ),
     },
     facultyProfile: {
-      count: jest.fn().mockResolvedValue(1),
-      findMany: jest.fn(async ({ where }: { where: { userId: string } }) =>
-        where.userId === facultyCsUserId ? [{ departmentId: deptCsId }] : [],
-      ),
+      count: jest.fn().mockResolvedValue(0),
+      findMany: jest.fn(async () => []),
     },
     studentEnrollment: {
       count: jest.fn(async ({ where }: { where?: { sectionId?: string } }) =>
@@ -675,51 +665,6 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     }
     users = [
       {
-        id: superAdminUserId,
-        institutionId: instId,
-        email: 'super@college.edu',
-        passwordHash: 'hash',
-        fullName: 'Super Admin',
-        phone: null,
-        avatarUrl: null,
-        isActive: true,
-        lastLoginAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-        roles: [RoleCode.SUPER_ADMIN],
-      },
-      {
-        id: adminUserId,
-        institutionId: instId,
-        email: 'admin@college.edu',
-        passwordHash: 'hash',
-        fullName: 'College Admin',
-        phone: null,
-        avatarUrl: null,
-        isActive: true,
-        lastLoginAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-        roles: [RoleCode.COLLEGE_ADMIN],
-      },
-      {
-        id: hodCsUserId,
-        institutionId: instId,
-        email: 'hod.cs@college.edu',
-        passwordHash: 'hash',
-        fullName: 'HOD CS',
-        phone: null,
-        avatarUrl: null,
-        isActive: true,
-        lastLoginAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-        roles: [RoleCode.HOD],
-      },
-      {
         id: coordCsAUserId,
         institutionId: instId,
         email: 'coord.csa@college.edu',
@@ -733,21 +678,6 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
         updatedAt: new Date(),
         deletedAt: null,
         roles: [RoleCode.DEPARTMENT_COORDINATOR],
-      },
-      {
-        id: facultyCsUserId,
-        institutionId: instId,
-        email: 'fac.cs@college.edu',
-        passwordHash: 'hash',
-        fullName: 'Faculty CS',
-        phone: null,
-        avatarUrl: null,
-        isActive: true,
-        lastLoginAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-        roles: [RoleCode.FACULTY],
       },
       {
         id: stuAUserId,
@@ -832,32 +762,33 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     ];
   });
 
-  it('enforces RBAC on user creation (College Admin cannot create Super/College Admin)', async () => {
-    const adminToken = await tokenFor(adminUserId);
+  it('enforces RBAC on user creation (Student denied 403, Department Coordinator allowed)', async () => {
+    const stuAToken = await tokenFor(stuAUserId);
+    const coordToken = await tokenFor(coordCsAUserId);
 
     await request(app.getHttpServer())
       .post('/api/v1/users')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${stuAToken}`)
       .send({
         email: 'escalate@college.edu',
-        fullName: 'Escalated Admin',
+        fullName: 'Escalated Coordinator',
         password: 'Strong@Password1',
-        roles: [RoleCode.COLLEGE_ADMIN],
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
       })
       .expect(403);
 
     const ok = await request(app.getHttpServer())
       .post('/api/v1/users')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({
-        email: 'newfac@college.edu',
-        fullName: 'New Faculty',
+        email: 'newcoord@college.edu',
+        fullName: 'New Coordinator',
         password: 'Strong@Password1',
-        roles: [RoleCode.FACULTY],
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
       })
       .expect(201);
 
-    expect(ok.body.data.email).toBe('newfac@college.edu');
+    expect(ok.body.data.email).toBe('newcoord@college.edu');
   });
 
   it('enforces Student self-service boundaries (contact edit allowed, academic fields rejected, foreign student 403)', async () => {
@@ -890,56 +821,45 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       .expect(403);
   });
 
-  it('enforces Coordinator section isolation and HOD/Faculty cross-department & write restrictions', async () => {
+  it('grants Department Coordinator institution-wide student & department access while denying Student access to management routes', async () => {
     const coordToken = await tokenFor(coordCsAUserId);
-    const hodToken = await tokenFor(hodCsUserId);
-    const facultyToken = await tokenFor(facultyCsUserId);
+    const stuAToken = await tokenFor(stuAUserId);
 
-    // Coordinator sees only Section A student in /coordinators/my-students
     const myStudents = await request(app.getHttpServer())
       .get('/api/v1/coordinators/my-students')
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(myStudents.body.data).toHaveLength(1);
-    expect(myStudents.body.data[0].student.id).toBe(stuAProfileId);
+    expect(myStudents.body.data.length).toBeGreaterThanOrEqual(1);
 
-    // Coordinator denied access to Section B student and Section B filter
     await request(app.getHttpServer())
       .get(`/api/v1/students/${stuBProfileId}`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
+      .expect(200);
 
-    await request(app.getHttpServer())
-      .get(`/api/v1/students?sectionId=${secCsBId}`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    // HOD monitors own department stats (200), denied foreign department stats (403)
     await request(app.getHttpServer())
       .get(`/api/v1/departments/${deptCsId}/statistics`)
-      .set('Authorization', `Bearer ${hodToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
 
     await request(app.getHttpServer())
       .get(`/api/v1/departments/${deptMechId}/statistics`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(403);
-
-    // Faculty is strictly read-only
-    await request(app.getHttpServer())
-      .get(`/api/v1/students/${stuAProfileId}`)
-      .set('Authorization', `Bearer ${facultyToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
 
     await request(app.getHttpServer())
+      .get('/api/v1/coordinators/my-students')
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
       .patch(`/api/v1/students/${stuAProfileId}`)
-      .set('Authorization', `Bearer ${facultyToken}`)
+      .set('Authorization', `Bearer ${stuAToken}`)
       .send({ fullName: 'Tampered' })
       .expect(403);
   });
 
   it('executes bulk student import dry-run preview and all-or-nothing transactional commit over HTTP', async () => {
-    const adminToken = await tokenFor(adminUserId);
+    const coordToken = await tokenFor(coordCsAUserId);
     const beforeCount = students.length;
 
     const badCsv = [
@@ -950,7 +870,7 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
 
     const previewRes = await request(app.getHttpServer())
       .post('/api/v1/students/bulk-import/preview')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .attach('file', Buffer.from(badCsv, 'utf8'), 'bad.csv')
       .expect(201);
     expect(previewRes.body.data.canCommit).toBe(false);
@@ -959,7 +879,7 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     // Commit with error aborts all-or-nothing (0 new students persisted)
     await request(app.getHttpServer())
       .post('/api/v1/students/bulk-import/commit')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .attach('file', Buffer.from(badCsv, 'utf8'), 'bad.csv')
       .expect(422);
     expect(students).toHaveLength(beforeCount);
@@ -973,7 +893,7 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
 
     const commitRes = await request(app.getHttpServer())
       .post('/api/v1/students/bulk-import/commit')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .attach('file', Buffer.from(goodCsv, 'utf8'), 'good.csv')
       .expect(201);
 
@@ -982,42 +902,40 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
   });
 
   it('enforces Academic RBAC, dependency-safe soft-archive (409 on active dependents), and AuditLog writes on PATCH/DELETE', async () => {
-    const superToken = await tokenFor(superAdminUserId);
-    const adminToken = await tokenFor(adminUserId);
-    const hodToken = await tokenFor(hodCsUserId);
+    const coordToken = await tokenFor(coordCsAUserId);
+    const stuAToken = await tokenFor(stuAUserId);
 
-    // College Admin cannot modify Campuses (Super Admin only)
+    // Student cannot modify Campuses or Sections (403)
     await request(app.getHttpServer())
       .patch(`/api/v1/campuses/${campusId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${stuAToken}`)
       .send({ name: 'Unauthorized Rename' })
       .expect(403);
 
-    // Super Admin can update Campus -> audited
+    await request(app.getHttpServer())
+      .patch(`/api/v1/sections/${secCsUnusedId}`)
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .send({ capacity: 75 })
+      .expect(403);
+
+    // Department Coordinator can update Campus -> audited
     const campusPatch = await request(app.getHttpServer())
       .patch(`/api/v1/campuses/${campusId}`)
-      .set('Authorization', `Bearer ${superToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ name: 'North Engineering Campus' })
       .expect(200);
     expect(campusPatch.body.data.name).toBe('North Engineering Campus');
     expect(auditLogs.some((l) => l.action === 'CAMPUS_UPDATED' && l.entityId === campusId)).toBe(true);
 
-    // Super Admin cannot archive Campus while active departments exist (409)
+    // Cannot archive Campus while active departments exist (409)
     await request(app.getHttpServer())
       .delete(`/api/v1/campuses/${campusId}`)
-      .set('Authorization', `Bearer ${superToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(409);
-
-    // HOD cannot update sections (403); College Admin can update Section -> audited
-    await request(app.getHttpServer())
-      .patch(`/api/v1/sections/${secCsUnusedId}`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .send({ capacity: 75 })
-      .expect(403);
 
     const secPatch = await request(app.getHttpServer())
       .patch(`/api/v1/sections/${secCsUnusedId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ name: 'D', capacity: 75 })
       .expect(200);
     expect(secPatch.body.data.name).toBe('D');
@@ -1027,12 +945,12 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     // Archiving enrolled section fails with 409; archiving unused section succeeds cleanly with soft-delete + audit
     await request(app.getHttpServer())
       .delete(`/api/v1/sections/${secCsAId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(409);
 
     const secDel = await request(app.getHttpServer())
       .delete(`/api/v1/sections/${secCsUnusedId}`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
     expect(secDel.body.data.id).toBe(secCsUnusedId);
     expect(auditLogs.some((l) => l.action === 'SECTION_ARCHIVED' && l.entityId === secCsUnusedId)).toBe(true);

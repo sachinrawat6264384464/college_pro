@@ -170,13 +170,13 @@ describe('ReportsWorkspace', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   });
 
-  it('allows College Admin to view datasets, switch report tabs, inspect export history, and export CSV', async () => {
+  it('allows Department Coordinator to view datasets, switch report tabs, inspect export history, and export CSV', async () => {
     const user = userEvent.setup();
     const exportedPayloads: Record<string, unknown>[] = [];
     installDefaultFetchMocks({
       onExport: (payload) => exportedPayloads.push(payload),
     });
-    setActor(RoleCode.COLLEGE_ADMIN, 'u-admin');
+    setActor(RoleCode.DEPARTMENT_COORDINATOR, 'u-coord');
 
     renderWithQuery(<ReportsWorkspace />);
 
@@ -205,14 +205,13 @@ describe('ReportsWorkspace', () => {
     expect(await screen.findByText('College Admin')).toBeInTheDocument();
   });
 
-  it('hides Export CSV/XLSX/PDF actions for read-only Auditor role', async () => {
+  it('hides Export CSV/XLSX/PDF actions when user lacks export permission', async () => {
     installDefaultFetchMocks();
-    setActor(RoleCode.AUDITOR, 'u-auditor');
+    setActor(RoleCode.STUDENT, 'u-student');
 
     renderWithQuery(<ReportsWorkspace />);
 
     expect(await screen.findByText('Computer Science & Engineering')).toBeInTheDocument();
-    expect(screen.getByText('Read-Only Auditor')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Export CSV/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Export XLSX/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Export PDF/i })).not.toBeInTheDocument();

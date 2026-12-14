@@ -24,66 +24,42 @@ export class ScopeResolverService {
 
   async resolveForUser(user: AuthenticatedUser): Promise<ResolvedAccessScope> {
     const roles = user.roles ?? [];
-    const isGlobalWrite =
-      roles.includes(RoleCode.SUPER_ADMIN) || roles.includes(RoleCode.COLLEGE_ADMIN);
-    const isGlobalRead = isGlobalWrite || roles.includes(RoleCode.AUDITOR);
+    const isGlobalWrite = roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+    const isGlobalRead = isGlobalWrite;
 
     const now = new Date();
 
-    const [hodDepartments, coordinatorAssignments, facultyProfiles, studentProfile] =
-      await Promise.all([
-        roles.includes(RoleCode.HOD)
-          ? this.prisma.department.findMany({
-              where: {
-                institutionId: user.institutionId,
-                hodUserId: user.userId,
-                isActive: true,
-                deletedAt: null,
-              },
-              select: { id: true },
-            })
-          : Promise.resolve([]),
-        roles.includes(RoleCode.DEPARTMENT_COORDINATOR)
-          ? this.prisma.coordinatorAssignment.findMany({
-              where: {
-                institutionId: user.institutionId,
-                coordinatorUserId: user.userId,
-                isActive: true,
-                deletedAt: null,
-                effectiveFrom: { lte: now },
-                OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
-              },
-              select: {
-                id: true,
-                departmentId: true,
-                branchId: true,
-                academicYearId: true,
-                sectionId: true,
-              },
-            })
-          : Promise.resolve([]),
-        roles.includes(RoleCode.FACULTY)
-          ? this.prisma.facultyProfile.findMany({
-              where: {
-                institutionId: user.institutionId,
-                userId: user.userId,
-                isActive: true,
-                deletedAt: null,
-              },
-              select: { departmentId: true },
-            })
-          : Promise.resolve([]),
-        roles.includes(RoleCode.STUDENT)
-          ? this.prisma.studentProfile.findFirst({
-              where: {
-                institutionId: user.institutionId,
-                userId: user.userId,
-                deletedAt: null,
-              },
-              select: { id: true },
-            })
-          : Promise.resolve(null),
-      ]);
+    const [coordinatorAssignments, studentProfile] = await Promise.all([
+      roles.includes(RoleCode.DEPARTMENT_COORDINATOR)
+        ? this.prisma.coordinatorAssignment.findMany({
+            where: {
+              institutionId: user.institutionId,
+              coordinatorUserId: user.userId,
+              isActive: true,
+              deletedAt: null,
+              effectiveFrom: { lte: now },
+              OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }],
+            },
+            select: {
+              id: true,
+              departmentId: true,
+              branchId: true,
+              academicYearId: true,
+              sectionId: true,
+            },
+          })
+        : Promise.resolve([]),
+      roles.includes(RoleCode.STUDENT)
+        ? this.prisma.studentProfile.findFirst({
+            where: {
+              institutionId: user.institutionId,
+              userId: user.userId,
+              deletedAt: null,
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
 
     return {
       userId: user.userId,
@@ -91,7 +67,7 @@ export class ScopeResolverService {
       roles,
       isGlobalRead,
       isGlobalWrite,
-      hodDepartmentIds: hodDepartments.map((d) => d.id),
+      hodDepartmentIds: [],
       coordinatorAssignments: coordinatorAssignments.map((a) => ({
         assignmentId: a.id,
         departmentId: a.departmentId,
@@ -99,7 +75,7 @@ export class ScopeResolverService {
         academicYearId: a.academicYearId,
         sectionId: a.sectionId,
       })),
-      facultyDepartmentIds: facultyProfiles.map((f) => f.departmentId),
+      facultyDepartmentIds: [],
       studentProfileId: studentProfile?.id ?? null,
     };
   }

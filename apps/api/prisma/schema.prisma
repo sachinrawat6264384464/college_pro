@@ -13,13 +13,8 @@ datasource db {
 // ============================================================================
 
 enum RoleCode {
-  SUPER_ADMIN
-  COLLEGE_ADMIN
-  HOD
   DEPARTMENT_COORDINATOR
-  FACULTY
   STUDENT
-  AUDITOR
 }
 
 enum StudentStatus {

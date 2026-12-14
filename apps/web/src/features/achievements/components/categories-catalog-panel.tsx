@@ -48,7 +48,7 @@ export function CategoriesCatalogPanel({
   onSelectEventForSubmission?: (event: AchievementCatalogItem) => void;
 }) {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [catalogOpen, setCatalogOpen] = useState(false);

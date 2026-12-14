@@ -50,14 +50,6 @@ export class CoordinatorsService {
     if (scope.isGlobalRead) {
       if (query.departmentId) where.departmentId = query.departmentId;
       if (query.coordinatorUserId) where.coordinatorUserId = query.coordinatorUserId;
-    } else if (actor.roles.includes(RoleCode.HOD)) {
-      if (query.departmentId && !scope.hodDepartmentIds.includes(query.departmentId)) {
-        throw new ForbiddenException('Access denied: department outside HOD scope');
-      }
-      where.departmentId = query.departmentId
-        ? query.departmentId
-        : { in: scope.hodDepartmentIds };
-      if (query.coordinatorUserId) where.coordinatorUserId = query.coordinatorUserId;
     } else if (actor.roles.includes(RoleCode.DEPARTMENT_COORDINATOR)) {
       where.coordinatorUserId = actor.userId;
       if (query.departmentId) where.departmentId = query.departmentId;
@@ -321,22 +313,12 @@ export class CoordinatorsService {
     return { items, meta: buildPaginationMeta(page, limit, total) };
   }
 
-  async getWorkloadReport(actor: AuthenticatedUser, scope: ResolvedAccessScope, departmentId?: string) {
-    if (!scope.isGlobalRead && actor.roles.includes(RoleCode.HOD)) {
-      if (departmentId && !scope.hodDepartmentIds.includes(departmentId)) {
-        throw new ForbiddenException('Access denied: department outside HOD scope');
-      }
-    }
-
+  async getWorkloadReport(actor: AuthenticatedUser, _scope: ResolvedAccessScope, departmentId?: string) {
     const deptFilter: Prisma.CoordinatorAssignmentWhereInput = {
       institutionId: actor.institutionId,
       deletedAt: null,
       isActive: true,
-      ...(departmentId
-        ? { departmentId }
-        : !scope.isGlobalRead && actor.roles.includes(RoleCode.HOD)
-          ? { departmentId: { in: scope.hodDepartmentIds } }
-          : {}),
+      ...(departmentId ? { departmentId } : {}),
     };
 
     const assignments = await this.prisma.coordinatorAssignment.findMany({

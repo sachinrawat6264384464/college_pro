@@ -48,13 +48,8 @@ import { formatRoleLabel } from '@/lib/navigation';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 const ALL_TARGET_ROLES: readonly RoleCode[] = [
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-  RoleCode.HOD,
   RoleCode.DEPARTMENT_COORDINATOR,
-  RoleCode.FACULTY,
   RoleCode.STUDENT,
-  RoleCode.AUDITOR,
 ];
 
 function AnnouncementStatusBadge({ status }: { status: AnnouncementStatus }) {
@@ -72,9 +67,8 @@ function AnnouncementStatusBadge({ status }: { status: AnnouncementStatus }) {
 
 export function AnnouncementsView() {
   const actor = useAuthStore((state) => state.user);
-  const isGlobalAdmin = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
-  const isHod = actor?.roles.includes(RoleCode.HOD) ?? false;
-  const canManage = isGlobalAdmin || isHod;
+  const isGlobalAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const canManage = isGlobalAdmin;
 
   const [tab, setTab] = useState<'feed' | 'manage'>('feed');
   const [page, setPage] = useState(1);
@@ -89,8 +83,7 @@ export function AnnouncementsView() {
 
   const departmentsQuery = useDepartmentsQuery({ limit: 100 });
   const allDepartments = departmentsQuery.data?.items ?? [];
-  const hodDepartments = allDepartments.filter((dept) => dept.hod?.id === actor?.id);
-  const manageableDepartments = isGlobalAdmin ? allDepartments : hodDepartments;
+  const manageableDepartments = allDepartments;
 
   const feedQuery = useAnnouncementsListQuery({
     page,
@@ -118,7 +111,7 @@ export function AnnouncementsView() {
       content: '',
       category: 'GENERAL',
       priority: NotificationPriority.NORMAL,
-      departmentId: isGlobalAdmin ? 'INSTITUTION' : (hodDepartments[0]?.id ?? ''),
+      departmentId: 'INSTITUTION',
       targetRoles: [],
       startsAt: '',
       expiresAt: '',
@@ -134,7 +127,7 @@ export function AnnouncementsView() {
       content: '',
       category: 'GENERAL',
       priority: NotificationPriority.NORMAL,
-      departmentId: isGlobalAdmin ? 'INSTITUTION' : (hodDepartments[0]?.id ?? ''),
+      departmentId: 'INSTITUTION',
       targetRoles: [],
       startsAt: '',
       expiresAt: '',

@@ -36,7 +36,7 @@ type QueueStatusFilter =
 export function ReviewQueueView() {
   const actor = useAuthStore((state) => state.user);
   const isCoordinator = actor?.roles.includes(RoleCode.DEPARTMENT_COORDINATOR) ?? false;
-  const isAdmin = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const isAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);

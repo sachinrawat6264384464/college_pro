@@ -333,24 +333,6 @@ async function setupMockApi(
           roles: [RoleCode.DEPARTMENT_COORDINATOR],
           institution: INSTITUTION,
         };
-      } else if (email.includes('admin')) {
-        activeUser = {
-          id: 'u-admin',
-          institutionId: INSTITUTION.id,
-          email,
-          fullName: 'Meera Nair',
-          roles: [RoleCode.COLLEGE_ADMIN],
-          institution: INSTITUTION,
-        };
-      } else if (email.includes('hod')) {
-        activeUser = {
-          id: 'u-hod',
-          institutionId: INSTITUTION.id,
-          email,
-          fullName: 'Dr. Kavita Rao',
-          roles: [RoleCode.HOD],
-          institution: INSTITUTION,
-        };
       } else {
         activeUser = {
           id: 'u-stu',
@@ -1054,7 +1036,8 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
 
     await page.goto('/dashboard');
     await expect(page.getByText('Department Coordinator Workspace')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Aarav Sharma' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open Queue' })).toBeVisible();
+    await expect(page.getByText(/Aarav Sharma/)).toBeVisible();
 
     await page.goto('/reviews');
     await expect(page.getByRole('heading', { name: 'Review Queue' })).toBeVisible();
@@ -1081,16 +1064,16 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await expect(page.getByText('Certificate seal is illegible.').first()).toBeVisible();
   });
 
-  test('admin bulk import blocks commit on dry-run errors and commits transactionally once clean', async ({
+  test('coordinator bulk import blocks commit on dry-run errors and commits transactionally once clean', async ({
     page,
   }) => {
     const mock = await setupMockApi(page, {
       initialUser: {
-        id: 'u-admin',
+        id: 'u-coord',
         institutionId: INSTITUTION.id,
-        email: 'admin@college.edu',
-        fullName: 'Meera Nair',
-        roles: [RoleCode.COLLEGE_ADMIN],
+        email: 'coordinator.cse@college.edu',
+        fullName: 'Prof. Vikram Menon',
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
         institution: INSTITUTION,
       },
     });
@@ -1127,17 +1110,17 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await expect.poll(() => mock.getBulkCommitCount()).toBe(1);
   });
 
-  test('enforces mobile responsiveness without document horizontal overflow and scopes HOD announcement studio', async ({
+  test('enforces mobile responsiveness without document horizontal overflow and opens Coordinator announcement studio', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setupMockApi(page, {
       initialUser: {
-        id: 'u-hod',
+        id: 'u-coord',
         institutionId: INSTITUTION.id,
-        email: 'hod.cse@college.edu',
-        fullName: 'Dr. Kavita Rao',
-        roles: [RoleCode.HOD],
+        email: 'coordinator.cse@college.edu',
+        fullName: 'Prof. Vikram Menon',
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
         institution: INSTITUTION,
       },
     });
@@ -1150,10 +1133,13 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     );
     expect(dashboardOverflow).toBe(false);
 
-    // Open mobile drawer and navigate to Announcements
+    // Open mobile drawer and navigate to Announcements (and verify Coordinator sees User Directory & Departments in nav)
     await page.getByRole('button', { name: 'Open navigation menu' }).click();
     const drawer = page.getByRole('dialog');
     await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'User Directory' })).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Departments' })).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'Audit & Security' })).toBeVisible();
     await drawer.getByRole('link', { name: 'Announcements' }).click();
 
     await expect(page).toHaveURL(/\/announcements$/);
@@ -1162,16 +1148,15 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     );
     expect(announcementsOverflow).toBe(false);
 
-    // HOD studio restricts target scope to HOD's assigned department only (CSE, never ECE or Institution-wide)
+    // Coordinator studio supports both Institution-Wide and Department-scoped announcements
     await page.getByRole('tab', { name: /Manage/i }).click();
     await page.getByRole('button', { name: /New Announcement/i }).click();
     const annDialog = page.getByRole('dialog');
     await expect(annDialog.getByRole('heading', { name: 'Create Announcement' })).toBeVisible();
     await annDialog.getByLabel(/Department Scope/i).click();
 
+    await expect(page.getByRole('option', { name: /Institution-Wide/i })).toBeVisible();
     await expect(page.getByRole('option', { name: /CSE — Computer Science/i })).toBeVisible();
-    await expect(page.getByRole('option', { name: /Institution-wide/i })).toHaveCount(0);
-    await expect(page.getByRole('option', { name: /ECE/i })).toHaveCount(0);
   });
 
   test('renders liquid split portal on / and animates between Sign in and Reset access cleanly', async ({
@@ -1253,23 +1238,19 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await expect(page.locator('#main-content').getByText('Prof. Vikram Menon')).toBeVisible();
   });
 
-  test('renders /reports in read-only mode without export controls for Auditor', async ({ page }) => {
+  test('redirects Student away from /reports while Coordinator can view and export', async ({ page }) => {
     await setupMockApi(page, {
       initialUser: {
-        id: 'u-auditor',
+        id: 'u-stu',
         institutionId: INSTITUTION.id,
-        email: 'auditor@college.edu',
-        fullName: 'External Auditor',
-        roles: [RoleCode.AUDITOR],
+        email: 'student@college.edu',
+        fullName: 'Aarav Sharma',
+        roles: [RoleCode.STUDENT],
         institution: INSTITUTION,
       },
     });
 
     await page.goto('/reports');
-    await expect(page.getByRole('heading', { name: 'Reports & Exports' })).toBeVisible();
-    await expect(page.getByText('Read-Only Auditor')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Export XLSX' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
+    await expect(page.getByText('Access Restricted')).toBeVisible();
   });
 });

@@ -39,21 +39,14 @@ export class CoordinatorsController {
 
   @Get('assignments')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.COORDINATORS_READ)
   @CheckScope({
     accessType: 'READ',
-    allowHodRead: true,
     allowCoordinatorRead: true,
     allowNarrowedParentList: true,
   })
-  @ApiOperation({ summary: 'List coordinator assignments (scoped for HOD and Coordinator)' })
+  @ApiOperation({ summary: 'List coordinator assignments' })
   async listAssignments(
     @CurrentUser() user: AuthenticatedUser,
     @CurrentScope() scope: ResolvedAccessScope,
@@ -64,7 +57,7 @@ export class CoordinatorsController {
   }
 
   @Post('assignments')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.COORDINATORS_MANAGE)
   @ApiOperation({ summary: 'Assign a coordinator to a department/branch/year/section scope' })
   async createAssignment(
@@ -76,7 +69,7 @@ export class CoordinatorsController {
   }
 
   @Patch('assignments/:id/deactivate')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.COORDINATORS_MANAGE)
   @ApiOperation({ summary: 'Deactivate a coordinator assignment while preserving history' })
   async deactivateAssignment(
@@ -108,12 +101,11 @@ export class CoordinatorsController {
 
   @Get('workload')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN, RoleCode.HOD, RoleCode.AUDITOR)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.COORDINATORS_READ)
   @CheckScope({
     accessType: 'READ',
-    allowHodRead: true,
-    allowCoordinatorRead: false,
+    allowCoordinatorRead: true,
   })
   @ApiOperation({ summary: 'Coordinator workload & review activity summary' })
   async workload(

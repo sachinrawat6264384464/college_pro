@@ -313,12 +313,7 @@ export async function fetchSubmissionBreakdown(
 
 export function resolvePrimaryDashboardRole(roles: readonly RoleCode[]): RoleCode | null {
   const priority: readonly RoleCode[] = [
-    'SUPER_ADMIN' as RoleCode,
-    'COLLEGE_ADMIN' as RoleCode,
-    'HOD' as RoleCode,
     'DEPARTMENT_COORDINATOR' as RoleCode,
-    'FACULTY' as RoleCode,
-    'AUDITOR' as RoleCode,
     'STUDENT' as RoleCode,
   ];
   return priority.find((role) => roles.includes(role)) ?? roles[0] ?? null;

@@ -566,7 +566,6 @@ export class CertificatesService {
         const canViewStudentIdentity =
           scope.isGlobalRead ||
           scope.isGlobalWrite ||
-          scope.hodDepartmentIds.includes(deptId) ||
           scope.coordinatorAssignments.some(
             (rule) =>
               rule.departmentId === deptId &&

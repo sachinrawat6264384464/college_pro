@@ -42,7 +42,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function DepartmentsManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -63,7 +63,7 @@ export function DepartmentsManager() {
   });
   const campusesQuery = useCampusesQuery({ limit: 50 });
   const hodCandidatesQuery = useUsersQuery(
-    { roleCode: RoleCode.HOD, isActive: true, limit: 100 },
+    { roleCode: RoleCode.DEPARTMENT_COORDINATOR, isActive: true, limit: 100 },
     canManage,
   );
   const statsQuery = useDepartmentStatsQuery(statsDeptId);
@@ -359,7 +359,7 @@ export function DepartmentsManager() {
           <DialogHeader>
             <DialogTitle>Assign HOD — {hodTarget?.name}</DialogTitle>
             <DialogDescription>
-              Choose an active user with the HOD role, or unassign.
+              Choose an active coordinator account as department lead, or unassign.
             </DialogDescription>
           </DialogHeader>
           <Select value={selectedHodId} onValueChange={setSelectedHodId}>

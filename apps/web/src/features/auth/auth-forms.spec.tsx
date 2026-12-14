@@ -235,7 +235,7 @@ describe('Auth Forms & Route Protection', () => {
       fullName: 'Admin One',
       phone: null,
       avatarUrl: null,
-      roles: [RoleCode.COLLEGE_ADMIN],
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
       lastLoginAt: null,
     });
 

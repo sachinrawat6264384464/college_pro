@@ -371,26 +371,15 @@ export class AnnouncementsService {
     const search = query.search?.trim();
 
     if (query.includeManageView) {
-      if (!scope.isGlobalWrite && scope.hodDepartmentIds.length === 0) {
+      if (!scope.isGlobalWrite) {
         throw new ForbiddenException(
-          'Only Admins and Department HODs can access announcement management views',
-        );
-      }
-
-      if (
-        !scope.isGlobalWrite &&
-        query.departmentId &&
-        !scope.hodDepartmentIds.includes(query.departmentId)
-      ) {
-        throw new ForbiddenException(
-          'Access denied: requested department is outside your HOD scope',
+          'Only Department Coordinators can access announcement management views',
         );
       }
 
       const manageWhere: Prisma.AnnouncementWhereInput = {
         institutionId: actor.institutionId,
         deletedAt: null,
-        ...(!scope.isGlobalWrite ? { departmentId: { in: scope.hodDepartmentIds } } : {}),
         ...(query.departmentId ? { departmentId: query.departmentId } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.category ? { category: query.category.trim().toUpperCase() } : {}),
@@ -540,10 +529,7 @@ export class AnnouncementsService {
       throw new NotFoundException('Announcement not found');
     }
 
-    const canManageThis =
-      scope.isGlobalWrite ||
-      (announcement.departmentId !== null &&
-        scope.hodDepartmentIds.includes(announcement.departmentId));
+    const canManageThis = scope.isGlobalWrite;
 
     if (!canManageThis && !scope.isGlobalRead) {
       const now = new Date();
@@ -617,21 +603,8 @@ export class AnnouncementsService {
     };
   }
 
-  private assertCanManageScope(scope: ResolvedAccessScope, departmentId: string | null): void {
+  private assertCanManageScope(scope: ResolvedAccessScope, _departmentId: string | null): void {
     if (scope.isGlobalWrite) {
-      return;
-    }
-    if (scope.hodDepartmentIds.length > 0) {
-      if (departmentId === null) {
-        throw new ForbiddenException(
-          'HODs can only publish department-level announcements; institution-wide announcements require Admin access',
-        );
-      }
-      if (!scope.hodDepartmentIds.includes(departmentId)) {
-        throw new ForbiddenException(
-          'Access denied: target department is outside your HOD scope',
-        );
-      }
       return;
     }
     throw new ForbiddenException('You are not authorized to manage announcements');
@@ -648,11 +621,9 @@ export class AnnouncementsService {
     userId: string,
     scope: ResolvedAccessScope,
   ): Promise<string[]> {
-    const deptIds = new Set<string>([
-      ...scope.hodDepartmentIds,
-      ...scope.facultyDepartmentIds,
-      ...scope.coordinatorAssignments.map((a) => a.departmentId),
-    ]);
+    const deptIds = new Set<string>(
+      scope.coordinatorAssignments.map((a) => a.departmentId),
+    );
 
     if (scope.studentProfileId) {
       const enrollments = await this.prisma.studentEnrollment.findMany({

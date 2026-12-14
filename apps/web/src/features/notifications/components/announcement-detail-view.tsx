@@ -20,11 +20,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function AnnouncementDetailView({ announcementId }: { announcementId: string }) {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-  ]);
+  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
   const query = useAnnouncementDetailQuery(announcementId);
   const mutations = useAnnouncementMutations(announcementId);
   const [archiveOpen, setArchiveOpen] = useState(false);

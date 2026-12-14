@@ -27,10 +27,7 @@ describe('AchievementsModule (e2e)', () => {
   const semGraceId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const semClosedId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
-  const adminUserId = '10101010-1010-4010-8010-101010101010';
-  const hodCsUserId = '20202020-2020-4020-8020-202020202020';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
-  const facultyCsUserId = '40404040-4040-4040-8040-404040404040';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
   const stuBUserId = '60606060-6060-4060-8060-606060606060';
   const stuMechUserId = '70707070-7070-4070-8070-707070707070';
@@ -47,10 +44,7 @@ describe('AchievementsModule (e2e)', () => {
   const catNoCertId = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1';
 
   const users = new Map<string, { id: string; email: string; fullName: string; roles: RoleCode[] }>([
-    [adminUserId, { id: adminUserId, email: 'admin@college.edu', fullName: 'Admin', roles: [RoleCode.COLLEGE_ADMIN] }],
-    [hodCsUserId, { id: hodCsUserId, email: 'hod.cs@college.edu', fullName: 'HOD CS', roles: [RoleCode.HOD] }],
     [coordCsAUserId, { id: coordCsAUserId, email: 'coord.csa@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] }],
-    [facultyCsUserId, { id: facultyCsUserId, email: 'fac.cs@college.edu', fullName: 'Faculty CS', roles: [RoleCode.FACULTY] }],
     [stuAUserId, { id: stuAUserId, email: 'stua@college.edu', fullName: 'Student A', roles: [RoleCode.STUDENT] }],
     [stuBUserId, { id: stuBUserId, email: 'stub@college.edu', fullName: 'Student B', roles: [RoleCode.STUDENT] }],
     [stuMechUserId, { id: stuMechUserId, email: 'stumech@college.edu', fullName: 'Student Mech', roles: [RoleCode.STUDENT] }],
@@ -237,9 +231,7 @@ describe('AchievementsModule (e2e)', () => {
       }),
     },
     department: {
-      findMany: jest.fn(async ({ where }: { where: { hodUserId?: string } }) =>
-        where.hodUserId === hodCsUserId ? [{ id: deptCsId }] : [],
-      ),
+      findMany: jest.fn(async () => []),
     },
     coordinatorAssignment: {
       findMany: jest.fn(async ({ where }: { where: { coordinatorUserId?: string } }) =>
@@ -249,9 +241,7 @@ describe('AchievementsModule (e2e)', () => {
       ),
     },
     facultyProfile: {
-      findMany: jest.fn(async ({ where }: { where: { userId: string } }) =>
-        where.userId === facultyCsUserId ? [{ departmentId: deptCsId }] : [],
-      ),
+      findMany: jest.fn(async () => []),
     },
     section: {
       findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
@@ -450,8 +440,7 @@ describe('AchievementsModule (e2e)', () => {
     statusHistory = [];
   });
 
-  it('allows Admin category creation and denies Student/Coordinator from creating categories (403)', async () => {
-    const adminToken = await tokenFor(adminUserId);
+  it('allows Department Coordinator category creation and denies Student (403)', async () => {
     const stuToken = await tokenFor(stuAUserId);
     const coordToken = await tokenFor(coordCsAUserId);
 
@@ -461,15 +450,9 @@ describe('AchievementsModule (e2e)', () => {
       .send({ code: 'SPORTS', name: 'Sports' })
       .expect(403);
 
-    await request(app.getHttpServer())
-      .post('/api/v1/achievement-categories')
-      .set('Authorization', `Bearer ${coordToken}`)
-      .send({ code: 'SPORTS', name: 'Sports' })
-      .expect(403);
-
     const created = await request(app.getHttpServer())
       .post('/api/v1/achievement-categories')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ code: 'SPORTS', name: 'Sports', requiresCertificate: true, maxPoints: 20 })
       .expect(201);
 
@@ -552,13 +535,11 @@ describe('AchievementsModule (e2e)', () => {
       .expect(400);
   });
 
-  it('enforces anti-IDOR for Students and cross-section/cross-department isolation for Coordinator, HOD, and Faculty', async () => {
+  it('enforces anti-IDOR for Students and institution-wide directory access for Department Coordinator', async () => {
     const stuAToken = await tokenFor(stuAUserId);
     const stuBToken = await tokenFor(stuBUserId);
     const stuMechToken = await tokenFor(stuMechUserId);
     const coordToken = await tokenFor(coordCsAUserId);
-    const hodToken = await tokenFor(hodCsUserId);
-    const facultyToken = await tokenFor(facultyCsUserId);
 
     const subARes = await request(app.getHttpServer())
       .post('/api/v1/submissions')
@@ -573,7 +554,7 @@ describe('AchievementsModule (e2e)', () => {
       .expect(201);
     const subAId = subARes.body.data.id as string;
 
-    const subBRes = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post('/api/v1/submissions')
       .set('Authorization', `Bearer ${stuBToken}`)
       .send({
@@ -584,7 +565,6 @@ describe('AchievementsModule (e2e)', () => {
         achievementDate: '2026-10-01',
       })
       .expect(201);
-    const subBId = subBRes.body.data.id as string;
 
     const subMechRes = await request(app.getHttpServer())
       .post('/api/v1/submissions')
@@ -599,7 +579,7 @@ describe('AchievementsModule (e2e)', () => {
       .expect(201);
     const subMechId = subMechRes.body.data.id as string;
 
-    // Student B cannot access/edit/delete Student A's submission (403)
+    // Student B cannot access/edit Student A's submission (403)
     await request(app.getHttpServer())
       .get(`/api/v1/submissions/${subAId}`)
       .set('Authorization', `Bearer ${stuBToken}`)
@@ -610,47 +590,28 @@ describe('AchievementsModule (e2e)', () => {
       .send({ eventName: 'Hijacked' })
       .expect(403);
 
-    // Coordinator (Section A only): sees only Event A in list; 403 on Section B or Mech submission
+    // Student cannot list global /submissions directory (403)
+    await request(app.getHttpServer())
+      .get('/api/v1/submissions')
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .expect(403);
+
+    // Department Coordinator sees all submissions across sections & departments (200)
     const coordList = await request(app.getHttpServer())
       .get('/api/v1/submissions')
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(coordList.body.data).toHaveLength(1);
-    expect(coordList.body.data[0].id).toBe(subAId);
-
-    await request(app.getHttpServer())
-      .get(`/api/v1/submissions/${subBId}`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-    await request(app.getHttpServer())
-      .get(`/api/v1/submissions?sectionId=${secCsBId}`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    // HOD CS sees CS submissions (A + B) and is denied Mech submission (403)
-    const hodList = await request(app.getHttpServer())
-      .get('/api/v1/submissions')
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(200);
-    expect(hodList.body.data).toHaveLength(2);
+    expect(coordList.body.data).toHaveLength(3);
 
     await request(app.getHttpServer())
       .get(`/api/v1/submissions/${subMechId}`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(403);
-
-    // Faculty CS sees CS (200), denied Mech (403), denied creating submission (403)
-    await request(app.getHttpServer())
-      .get(`/api/v1/submissions/${subAId}`)
-      .set('Authorization', `Bearer ${facultyToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    await request(app.getHttpServer())
-      .get(`/api/v1/submissions/${subMechId}`)
-      .set('Authorization', `Bearer ${facultyToken}`)
-      .expect(403);
+
+    // Coordinator cannot submit on student-only POST /submissions endpoint (403)
     await request(app.getHttpServer())
       .post('/api/v1/submissions')
-      .set('Authorization', `Bearer ${facultyToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({
         categoryId: catNoCertId,
         eventName: 'Invalid',

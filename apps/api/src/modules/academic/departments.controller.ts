@@ -66,21 +66,14 @@ export class DepartmentsController {
 
   @Get(':id/statistics')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_READ)
   @CheckScope({
     accessType: 'READ',
-    allowHodRead: true,
-    allowCoordinatorRead: false,
-    allowFacultyRead: false,
+    allowCoordinatorRead: true,
     paramMap: { departmentId: 'id' },
   })
-  @ApiOperation({ summary: 'Get live department metrics (Admin, assigned HOD, Auditor)' })
+  @ApiOperation({ summary: 'Get live department metrics' })
   async statistics(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -89,7 +82,7 @@ export class DepartmentsController {
   }
 
   @Post()
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create a department' })
   async create(
@@ -101,7 +94,7 @@ export class DepartmentsController {
   }
 
   @Patch(':id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update department details' })
   async update(
@@ -114,7 +107,7 @@ export class DepartmentsController {
   }
 
   @Patch(':id/hod')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Assign or unassign Department HOD' })
   async assignHod(

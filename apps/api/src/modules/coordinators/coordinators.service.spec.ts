@@ -31,11 +31,11 @@ describe('CoordinatorsService', () => {
 
   let service: CoordinatorsService;
 
-  const admin: AuthenticatedUser = {
-    userId: 'admin-1',
+  const coordinatorActor: AuthenticatedUser = {
+    userId: 'coord-1',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    email: 'coordinator@college.edu',
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
   beforeEach(() => {
@@ -55,7 +55,7 @@ describe('CoordinatorsService', () => {
 
     await expect(
       service.createAssignment(
-        admin,
+        coordinatorActor,
         { coordinatorUserId: 'stu-1', departmentId: 'dept-cs' },
         {},
       ),
@@ -69,34 +69,34 @@ describe('CoordinatorsService', () => {
 
     await expect(
       service.createAssignment(
-        admin,
+        coordinatorActor,
         { coordinatorUserId: 'coord-1', departmentId: 'dept-cs' },
         {},
       ),
     ).rejects.toThrow(ConflictException);
   });
 
-  it('blocks HOD from listing coordinator assignments of another department', async () => {
-    const hod: AuthenticatedUser = {
-      userId: 'hod-cs',
+  it('blocks Student from listing coordinator assignments', async () => {
+    const student: AuthenticatedUser = {
+      userId: 'stu-1',
       institutionId: 'inst-1',
-      email: 'hod.cs@college.edu',
-      roles: [RoleCode.HOD],
+      email: 'student@college.edu',
+      roles: [RoleCode.STUDENT],
     };
-    const hodScope: ResolvedAccessScope = {
-      userId: 'hod-cs',
+    const studentScope: ResolvedAccessScope = {
+      userId: 'stu-1',
       institutionId: 'inst-1',
-      roles: [RoleCode.HOD],
+      roles: [RoleCode.STUDENT],
       isGlobalRead: false,
       isGlobalWrite: false,
-      hodDepartmentIds: ['dept-cs'],
+      hodDepartmentIds: [],
       coordinatorAssignments: [],
       facultyDepartmentIds: [],
-      studentProfileId: null,
+      studentProfileId: 'prof-1',
     };
 
     await expect(
-      service.listAssignments(hod, hodScope, {
+      service.listAssignments(student, studentScope, {
         page: 1,
         limit: 20,
         sortOrder: 'desc' as never,

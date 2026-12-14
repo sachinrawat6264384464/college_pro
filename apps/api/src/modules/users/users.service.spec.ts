@@ -28,18 +28,18 @@ describe('UsersService', () => {
 
   let service: UsersService;
 
-  const collegeAdmin: AuthenticatedUser = {
-    userId: 'admin-1',
+  const coordinatorAdmin: AuthenticatedUser = {
+    userId: 'coord-1',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    email: 'coordinator@college.edu',
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
-  const superAdmin: AuthenticatedUser = {
-    userId: 'super-1',
+  const studentActor: AuthenticatedUser = {
+    userId: 'stu-1',
     institutionId: 'inst-1',
-    email: 'super@college.edu',
-    roles: [RoleCode.SUPER_ADMIN],
+    email: 'student@college.edu',
+    roles: [RoleCode.STUDENT],
   };
 
   beforeEach(() => {
@@ -54,57 +54,67 @@ describe('UsersService', () => {
     );
   });
 
-  it('prevents College Admin from creating a College Admin or Super Admin user (403)', async () => {
+  it('prevents Student from creating a Department Coordinator account (403)', async () => {
     await expect(
       service.create(
-        collegeAdmin,
+        studentActor,
         {
-          email: 'otheradmin@college.edu',
-          fullName: 'Other Admin',
+          email: 'othercoord@college.edu',
+          fullName: 'Other Coordinator',
           password: 'Strong@Password1',
-          roles: [RoleCode.COLLEGE_ADMIN],
+          roles: [RoleCode.DEPARTMENT_COORDINATOR],
         },
         {},
       ),
     ).rejects.toThrow(ForbiddenException);
   });
 
-  it('allows Super Admin to create College Admin with Argon2id password and AuditLog', async () => {
+  it('allows Department Coordinator to create users with Argon2id password and AuditLog', async () => {
     mockPrisma.user.findFirst.mockResolvedValue(null);
-    mockPrisma.role.findMany.mockResolvedValue([{ id: 'role-ca', code: RoleCode.COLLEGE_ADMIN }]);
+    mockPrisma.role.findMany.mockResolvedValue([
+      { id: 'role-coord', code: RoleCode.DEPARTMENT_COORDINATOR },
+    ]);
     mockPrisma.user.create.mockResolvedValue({
-      id: 'new-ca',
+      id: 'new-coord',
       institutionId: 'inst-1',
-      email: 'ca@college.edu',
-      fullName: 'College Admin',
+      email: 'coord2@college.edu',
+      fullName: 'Coordinator Two',
     });
     mockPrisma.user.findUniqueOrThrow.mockResolvedValue({
-      id: 'new-ca',
+      id: 'new-coord',
       institutionId: 'inst-1',
-      email: 'ca@college.edu',
-      fullName: 'College Admin',
+      email: 'coord2@college.edu',
+      fullName: 'Coordinator Two',
       phone: null,
       avatarUrl: null,
       isActive: true,
       lastLoginAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      userRoles: [{ role: { id: 'role-ca', code: RoleCode.COLLEGE_ADMIN, name: 'College Admin' } }],
+      userRoles: [
+        {
+          role: {
+            id: 'role-coord',
+            code: RoleCode.DEPARTMENT_COORDINATOR,
+            name: 'Department Coordinator',
+          },
+        },
+      ],
     });
 
     const created = await service.create(
-      superAdmin,
+      coordinatorAdmin,
       {
-        email: 'CA@College.edu',
-        fullName: 'College Admin',
+        email: 'Coord2@College.edu',
+        fullName: 'Coordinator Two',
         password: 'Strong@Password1',
-        roles: [RoleCode.COLLEGE_ADMIN],
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {},
     );
 
-    expect(created.email).toBe('ca@college.edu');
-    expect(created.roles).toEqual([RoleCode.COLLEGE_ADMIN]);
+    expect(created.email).toBe('coord2@college.edu');
+    expect(created.roles).toEqual([RoleCode.DEPARTMENT_COORDINATOR]);
     expect(mockPrisma.user.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -113,7 +123,7 @@ describe('UsersService', () => {
       }),
     );
     expect(mockAudit.record).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'USER_CREATED', entityId: 'new-ca' }),
+      expect.objectContaining({ action: 'USER_CREATED', entityId: 'new-coord' }),
       mockPrisma,
     );
   });
@@ -123,12 +133,12 @@ describe('UsersService', () => {
 
     await expect(
       service.create(
-        collegeAdmin,
+        coordinatorAdmin,
         {
           email: 'dup@college.edu',
           fullName: 'Dup User',
           password: 'Strong@Password1',
-          roles: [RoleCode.FACULTY],
+          roles: [RoleCode.STUDENT],
         },
         {},
       ),
@@ -137,46 +147,46 @@ describe('UsersService', () => {
 
   it('prevents self-deactivation and revokes active sessions when deactivating another user', async () => {
     await expect(
-      service.updateStatus(collegeAdmin, collegeAdmin.userId, { isActive: false }, {}),
+      service.updateStatus(coordinatorAdmin, coordinatorAdmin.userId, { isActive: false }, {}),
     ).rejects.toThrow(BadRequestException);
 
     mockPrisma.user.findFirst.mockResolvedValue({
-      id: 'fac-1',
+      id: 'stu-2',
       institutionId: 'inst-1',
-      email: 'fac@college.edu',
-      fullName: 'Faculty One',
+      email: 'stu2@college.edu',
+      fullName: 'Student Two',
       phone: null,
       avatarUrl: null,
       isActive: true,
       lastLoginAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      userRoles: [{ role: { id: 'r-fac', code: RoleCode.FACULTY, name: 'Faculty' } }],
+      userRoles: [{ role: { id: 'r-stu', code: RoleCode.STUDENT, name: 'Student' } }],
     });
     mockPrisma.user.update.mockResolvedValue({
-      id: 'fac-1',
+      id: 'stu-2',
       institutionId: 'inst-1',
-      email: 'fac@college.edu',
-      fullName: 'Faculty One',
+      email: 'stu2@college.edu',
+      fullName: 'Student Two',
       phone: null,
       avatarUrl: null,
       isActive: false,
       lastLoginAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      userRoles: [{ role: { id: 'r-fac', code: RoleCode.FACULTY, name: 'Faculty' } }],
+      userRoles: [{ role: { id: 'r-stu', code: RoleCode.STUDENT, name: 'Student' } }],
     });
 
     const updated = await service.updateStatus(
-      collegeAdmin,
-      'fac-1',
-      { isActive: false, reason: 'Resigned' },
+      coordinatorAdmin,
+      'stu-2',
+      { isActive: false, reason: 'Graduated' },
       {},
     );
 
     expect(updated.isActive).toBe(false);
     expect(mockPrisma.userSession.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 'fac-1', revokedAt: null } }),
+      expect.objectContaining({ where: { userId: 'stu-2', revokedAt: null } }),
     );
   });
 });

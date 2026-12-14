@@ -68,12 +68,7 @@ import { getFriendlyErrorMessage } from '@/lib/api-error';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
 
-const EXPORT_ALLOWED_ROLES: readonly RoleCode[] = [
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-  RoleCode.HOD,
-  RoleCode.DEPARTMENT_COORDINATOR,
-];
+const EXPORT_ALLOWED_ROLES: readonly RoleCode[] = [RoleCode.DEPARTMENT_COORDINATOR];
 
 interface ReportDefinitionMeta {
   type: ReportType;
@@ -668,7 +663,7 @@ function buildColumnsForReport(reportType: ReportType): DataTableColumn<AnyRepor
 export function ReportsWorkspace() {
   const user = useAuthStore((state) => state.user);
   const canExport = hasAnyRole(user, EXPORT_ALLOWED_ROLES);
-  const isAuditor = hasAnyRole(user, [RoleCode.AUDITOR]) && !canExport;
+  const isAuditor = false;
 
   const [viewMode, setViewMode] = useState<'datasets' | 'history'>('datasets');
   const [reportType, setReportType] = useState<ReportType>(ReportType.DEPARTMENTS);

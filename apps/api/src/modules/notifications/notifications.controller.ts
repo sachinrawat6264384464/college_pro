@@ -91,7 +91,7 @@ export class NotificationsController {
   }
 
   @Post('notifications/deadline-reminders')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Dispatch upcoming semester submission deadline reminders idempotently' })
   async dispatchDeadlineReminders(

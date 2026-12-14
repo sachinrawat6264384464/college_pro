@@ -49,21 +49,16 @@ import { formatRoleLabel } from '@/lib/navigation';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 const ASSIGNABLE_ROLES: readonly RoleCode[] = [
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-  RoleCode.HOD,
   RoleCode.DEPARTMENT_COORDINATOR,
-  RoleCode.FACULTY,
   RoleCode.STUDENT,
-  RoleCode.AUDITOR,
 ];
 
-const PROTECTED_ADMIN_ROLES = new Set<RoleCode>([RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+const PROTECTED_ADMIN_ROLES = new Set<RoleCode>([RoleCode.DEPARTMENT_COORDINATOR]);
 
 export function UsersManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
-  const isSuperAdmin = hasAnyRole(actor, [RoleCode.SUPER_ADMIN]);
+  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const isSuperAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -106,7 +101,7 @@ export function UsersManager() {
       fullName: '',
       phone: '',
       password: '',
-      roles: [RoleCode.FACULTY],
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
     },
   });
 

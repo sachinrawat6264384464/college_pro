@@ -25,16 +25,16 @@ describe('ReportsService', () => {
   let service: ReportsService;
 
   const adminUser: AuthenticatedUser = {
-    userId: 'user-admin',
+    userId: 'user-coord',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    email: 'coord@college.edu',
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
   const adminScope: ResolvedAccessScope = {
-    userId: 'user-admin',
+    userId: 'user-coord',
     institutionId: 'inst-1',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
     isGlobalRead: true,
     isGlobalWrite: true,
     hodDepartmentIds: [],
@@ -43,14 +43,22 @@ describe('ReportsService', () => {
     studentProfileId: null,
   };
 
-  const hodScope: ResolvedAccessScope = {
-    userId: 'user-hod',
+  const scopedCoordScope: ResolvedAccessScope = {
+    userId: 'user-coord-scoped',
     institutionId: 'inst-1',
-    roles: [RoleCode.HOD],
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
     isGlobalRead: false,
     isGlobalWrite: false,
-    hodDepartmentIds: ['dept-cse'],
-    coordinatorAssignments: [],
+    hodDepartmentIds: [],
+    coordinatorAssignments: [
+      {
+        assignmentId: 'assign-1',
+        departmentId: 'dept-cse',
+        branchId: null,
+        academicYearId: null,
+        sectionId: null,
+      },
+    ],
     facultyDepartmentIds: [],
     studentProfileId: null,
   };
@@ -117,7 +125,7 @@ describe('ReportsService', () => {
       },
     ]);
 
-    const res = await service.getDepartmentReport(hodScope, { page: 1, limit: 20 } as never);
+    const res = await service.getDepartmentReport(scopedCoordScope, { page: 1, limit: 20 } as never);
     expect(prisma.department.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ id: { in: ['dept-cse'] } }),
@@ -183,7 +191,7 @@ describe('ReportsService', () => {
     expect(prisma.exportLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          exportedBy: 'user-admin',
+          exportedBy: 'user-coord',
           rowCount: 1,
           ipAddress: '127.0.0.1',
         }),
@@ -199,15 +207,15 @@ describe('ReportsService', () => {
     );
   });
 
-  it('isolates export history to self for HOD/Coordinator while Admins/Auditors see institution logs', async () => {
+  it('isolates export history to self when scope is restricted while global Coordinators see institution logs', async () => {
     await service.getExportHistory(
-      { ...adminUser, userId: 'user-hod', roles: [RoleCode.HOD] },
-      hodScope,
+      { ...adminUser, userId: 'user-coord-scoped', roles: [RoleCode.DEPARTMENT_COORDINATOR] },
+      scopedCoordScope,
       { page: 1, limit: 20 } as never,
     );
     expect(prisma.exportLog.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ exportedBy: 'user-hod' }),
+        where: expect.objectContaining({ exportedBy: 'user-coord-scoped' }),
       }),
     );
 

@@ -18,11 +18,11 @@ describe('ReviewsService', () => {
   };
 
   const adminActor: AuthenticatedUser = {
-    userId: 'admin-user-1',
+    userId: 'coord-admin-1',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
+    email: 'coordinator@college.edu',
     sessionId: 'sess-admin',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
   let prisma: {

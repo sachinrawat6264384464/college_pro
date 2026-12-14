@@ -30,10 +30,7 @@ import {
   UserQueryDto,
 } from './dto/users.dto';
 
-const ADMIN_PROTECTED_ROLES = new Set<RoleCode>([
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-]);
+const ADMIN_PROTECTED_ROLES = new Set<RoleCode>([RoleCode.DEPARTMENT_COORDINATOR]);
 
 const USER_PUBLIC_SELECT = {
   id: true,
@@ -267,8 +264,12 @@ export class UsersService {
     const previousRoles = existing.userRoles.map((r) => r.role.code as RoleCode);
     const nextRoles = Array.from(new Set(dto.roles));
 
-    if (targetUserId === actor.userId && !nextRoles.includes(RoleCode.SUPER_ADMIN) && previousRoles.includes(RoleCode.SUPER_ADMIN)) {
-      throw new BadRequestException('You cannot remove your own SUPER_ADMIN role');
+    if (
+      targetUserId === actor.userId &&
+      !nextRoles.includes(RoleCode.DEPARTMENT_COORDINATOR) &&
+      previousRoles.includes(RoleCode.DEPARTMENT_COORDINATOR)
+    ) {
+      throw new BadRequestException('You cannot remove your own DEPARTMENT_COORDINATOR role');
     }
 
     this.assertRoleManagementPrivilege(actor, nextRoles, previousRoles);
@@ -518,15 +519,15 @@ export class UsersService {
     actor: AuthenticatedUser,
     targetRoles: readonly RoleCode[],
   ): void {
-    const isSuperAdmin = actor.roles.includes(RoleCode.SUPER_ADMIN);
-    if (isSuperAdmin) {
+    const isCoordinator = actor.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+    if (isCoordinator) {
       return;
     }
 
     const targetsProtectedRole = targetRoles.some((r) => ADMIN_PROTECTED_ROLES.has(r));
     if (targetsProtectedRole) {
       throw new ForbiddenException(
-        'Only Super Admin may modify Super Admin or College Admin accounts',
+        'Only Department Coordinators may modify Department Coordinator accounts',
       );
     }
   }
@@ -536,8 +537,8 @@ export class UsersService {
     nextRoles: readonly RoleCode[],
     previousRoles: readonly RoleCode[],
   ): void {
-    const isSuperAdmin = actor.roles.includes(RoleCode.SUPER_ADMIN);
-    if (isSuperAdmin) {
+    const isCoordinator = actor.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+    if (isCoordinator) {
       return;
     }
 
@@ -546,7 +547,7 @@ export class UsersService {
     );
     if (touchesProtected) {
       throw new ForbiddenException(
-        'Only Super Admin may assign or modify Super Admin or College Admin roles',
+        'Only Department Coordinators may assign or modify Department Coordinator roles',
       );
     }
   }

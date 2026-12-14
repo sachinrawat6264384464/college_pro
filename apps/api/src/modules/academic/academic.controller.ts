@@ -57,7 +57,7 @@ export class AcademicController {
   }
 
   @Post('campuses')
-  @Roles(RoleCode.SUPER_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
   @ApiOperation({ summary: 'Create a campus (Super Admin only)' })
   async createCampus(
@@ -69,7 +69,7 @@ export class AcademicController {
   }
 
   @Patch('campuses/:id')
-  @Roles(RoleCode.SUPER_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
   @ApiOperation({ summary: 'Update a campus (Super Admin only)' })
   async updateCampus(
@@ -82,7 +82,7 @@ export class AcademicController {
   }
 
   @Delete('campuses/:id')
-  @Roles(RoleCode.SUPER_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
   @ApiOperation({ summary: 'Soft-archive a campus without active departments (Super Admin only)' })
   async archiveCampus(
@@ -102,7 +102,7 @@ export class AcademicController {
   }
 
   @Post('programs')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create a program under a department' })
   async createProgram(
@@ -114,7 +114,7 @@ export class AcademicController {
   }
 
   @Patch('programs/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update a program' })
   async updateProgram(
@@ -127,7 +127,7 @@ export class AcademicController {
   }
 
   @Delete('programs/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Soft-archive a program without active branches' })
   async archiveProgram(
@@ -147,7 +147,7 @@ export class AcademicController {
   }
 
   @Post('branches')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create a branch under a program' })
   async createBranch(
@@ -159,7 +159,7 @@ export class AcademicController {
   }
 
   @Patch('branches/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update a branch' })
   async updateBranch(
@@ -172,7 +172,7 @@ export class AcademicController {
   }
 
   @Delete('branches/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Soft-archive a branch without dependent sections or enrollments' })
   async archiveBranch(
@@ -195,7 +195,7 @@ export class AcademicController {
   }
 
   @Post('academic-years')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create an academic year' })
   async createAcademicYear(
@@ -207,7 +207,7 @@ export class AcademicController {
   }
 
   @Patch('academic-years/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update an academic year' })
   async updateAcademicYear(
@@ -220,7 +220,7 @@ export class AcademicController {
   }
 
   @Delete('academic-years/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Soft-archive a non-current academic year without dependent records' })
   async archiveAcademicYear(
@@ -240,7 +240,7 @@ export class AcademicController {
   }
 
   @Post('sections')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create a section for a branch and academic year' })
   async createSection(
@@ -252,7 +252,7 @@ export class AcademicController {
   }
 
   @Patch('sections/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update a section' })
   async updateSection(
@@ -265,7 +265,7 @@ export class AcademicController {
   }
 
   @Delete('sections/:id')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Soft-archive a section without dependent enrollments or assignments' })
   async archiveSection(
@@ -285,7 +285,7 @@ export class AcademicController {
   }
 
   @Post('semesters')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create a semester with deadline and late submission policy' })
   async createSemester(
@@ -297,7 +297,7 @@ export class AcademicController {
   }
 
   @Patch('semesters/:id/policy')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update semester deadlines and late submission policy' })
   async updateSemesterPolicy(
@@ -310,7 +310,7 @@ export class AcademicController {
   }
 
   @Patch('semesters/:id/close')
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Close a semester (blocks subsequent achievement submissions)' })
   async closeSemester(

@@ -529,10 +529,7 @@ export class ReportsService {
     if (scope.isGlobalRead) {
       return undefined;
     }
-    const ids = new Set<string>([
-      ...scope.hodDepartmentIds,
-      ...scope.coordinatorAssignments.map((a) => a.departmentId),
-    ]);
+    const ids = new Set<string>(scope.coordinatorAssignments.map((a) => a.departmentId));
     return Array.from(ids);
   }
 
@@ -1181,20 +1178,14 @@ export class ReportsService {
     this.validateDateRange(query);
     const search = query.search?.trim().toLowerCase();
     const isCoordOnly =
-      !scope.isGlobalRead &&
-      !scope.hodDepartmentIds.length &&
-      scope.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+      !scope.isGlobalRead && scope.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
 
     const assignments = await this.prisma.coordinatorAssignment.findMany({
       where: {
         institutionId: scope.institutionId,
         deletedAt: null,
         isActive: true,
-        ...(query.departmentId
-          ? { departmentId: query.departmentId }
-          : !scope.isGlobalRead && scope.hodDepartmentIds.length > 0
-            ? { departmentId: { in: scope.hodDepartmentIds } }
-            : {}),
+        ...(query.departmentId ? { departmentId: query.departmentId } : {}),
         ...(isCoordOnly ? { coordinatorUserId: scope.userId } : {}),
         ...(query.branchId ? { branchId: query.branchId } : {}),
         ...(query.academicYearId ? { academicYearId: query.academicYearId } : {}),
@@ -1420,9 +1411,6 @@ export class ReportsService {
   private describeScope(scope: ResolvedAccessScope): string {
     if (scope.isGlobalRead) {
       return 'Institution-Wide';
-    }
-    if (scope.hodDepartmentIds.length > 0) {
-      return `HOD Department Scope (${scope.hodDepartmentIds.length})`;
     }
     if (scope.coordinatorAssignments.length > 0) {
       return `Coordinator Assignment Scope (${scope.coordinatorAssignments.length})`;

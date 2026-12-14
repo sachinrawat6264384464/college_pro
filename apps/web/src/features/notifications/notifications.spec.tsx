@@ -231,28 +231,26 @@ describe('Notifications, Preferences & Announcements Screens', () => {
       return jsonResponse({});
     });
 
-    // Coordinator cannot manage announcements (ADR-018)
+    // Coordinator can manage both Institution-Wide and department announcements
     setActor(RoleCode.DEPARTMENT_COORDINATOR, 'coord-1');
     const { unmount } = renderWithQuery(<AnnouncementsView />);
+    await user.click(await screen.findByRole('button', { name: 'New Announcement' }));
+
+    await user.click(screen.getByRole('combobox', { name: /Department Scope/i }));
+    expect(await screen.findByRole('option', { name: 'Institution-Wide' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'ECE — Electronics' })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: 'CSE — Computer Science' })).toBeInTheDocument();
+    unmount();
+
+    // Student cannot manage announcements
+    setActor(RoleCode.STUDENT, 'stu-view');
+    const { unmount: unmountStu } = renderWithQuery(<AnnouncementsView />);
     await waitFor(() => {
       expect(screen.getByText('Announcements')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: 'New Announcement' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Manage Announcements' })).not.toBeInTheDocument();
-    unmount();
-
-    // HOD sees New Announcement but cannot select Institution-Wide or CSE
-    setActor(RoleCode.HOD, 'hod-ece');
-    const { unmount: unmountHod } = renderWithQuery(<AnnouncementsView />);
-    await user.click(await screen.findByRole('button', { name: 'New Announcement' }));
-
-    await user.click(screen.getByRole('combobox', { name: /Department Scope/i }));
-    expect(await screen.findByRole('option', { name: 'ECE — Electronics' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Institution-Wide' })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('option', { name: 'CSE — Computer Science' }),
-    ).not.toBeInTheDocument();
-    unmountHod();
+    unmountStu();
 
     // Opening unread published announcement detail marks it read automatically
     setActor(RoleCode.STUDENT, 'stu-1');

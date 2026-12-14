@@ -147,23 +147,17 @@ describe('Approval Workflow Screens', () => {
       return jsonResponse([], { page: 1, limit: 100, total: 0, totalPages: 1 });
     });
 
-    setActor(RoleCode.HOD);
-    const { unmount } = renderWithQuery(<ReviewQueueView />);
-    expect(await screen.findByText('IEEE Robotics Finals')).toBeInTheDocument();
-    expect(screen.getByText('Read-Only Monitoring')).toBeInTheDocument();
-    expect(screen.getByText('Duplicate SHA-256')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Inspect' })).toHaveAttribute('href', '/reviews/sub-1');
-    unmount();
-
     setActor(RoleCode.DEPARTMENT_COORDINATOR);
     renderWithQuery(<ReviewQueueView />);
-    expect(await screen.findByRole('link', { name: 'Review' })).toHaveAttribute(
+    expect(await screen.findByText('IEEE Robotics Finals')).toBeInTheDocument();
+    expect(screen.getByText('Duplicate SHA-256')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Review' })).toHaveAttribute(
       'href',
       '/reviews/sub-1',
     );
   });
 
-  it('enforces Coordinator remarks validation on Reject and hides Admin Override from Coordinator', async () => {
+  it('enforces Coordinator remarks validation on Reject', async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -182,7 +176,6 @@ describe('Approval Workflow Screens', () => {
     expect(
       await screen.findByText(/Duplicate SHA-256 Certificate Alert \(1 flagged\)/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Admin Override' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Reject' }));
     await user.click(screen.getByRole('button', { name: 'Confirm Rejection' }));
@@ -205,7 +198,7 @@ describe('Approval Workflow Screens', () => {
     });
   });
 
-  it('supports Admin Override with mandatory reason + confirmation and keeps HOD read-only', async () => {
+  it('supports Coordinator Override with mandatory reason + confirmation and hides review actions for Student', async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -218,16 +211,16 @@ describe('Approval Workflow Screens', () => {
       return jsonResponse({});
     });
 
-    // HOD must remain read-only
-    setActor(RoleCode.HOD);
+    // Student cannot see review actions
+    setActor(RoleCode.STUDENT);
     const { unmount } = renderWithQuery(<ReviewDetailView submissionId="sub-1" />);
     expect(await screen.findByText('Read-Only Monitoring')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Admin Override' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     unmount();
 
-    // College Admin executes Override with mandatory reason + ConfirmDialog
-    setActor(RoleCode.COLLEGE_ADMIN);
+    // Coordinator executes Override with mandatory reason + ConfirmDialog
+    setActor(RoleCode.DEPARTMENT_COORDINATOR);
     renderWithQuery(<ReviewDetailView submissionId="sub-1" />);
     await user.click(await screen.findByRole('button', { name: 'Admin Override' }));
 

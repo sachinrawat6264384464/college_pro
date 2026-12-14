@@ -330,7 +330,7 @@ describe('AuthModule (e2e)', () => {
         lastLoginAt: null,
         deletedAt: null,
         institution,
-        userRoles: [{ role: { code: RoleCode.COLLEGE_ADMIN } }],
+        userRoles: [{ role: { code: RoleCode.DEPARTMENT_COORDINATOR } }],
       },
     ];
   });

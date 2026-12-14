@@ -109,7 +109,7 @@ describe('apiFetch, Single-Flight Refresh & Error Mapping', () => {
       fullName: 'Admin One',
       phone: null,
       avatarUrl: null,
-      roles: [RoleCode.COLLEGE_ADMIN],
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
       lastLoginAt: null,
     });
 

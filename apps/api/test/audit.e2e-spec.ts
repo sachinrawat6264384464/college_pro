@@ -73,49 +73,41 @@ describe('AuditController Authorization & Immutability (e2e)', () => {
     await request(app.getHttpServer()).get('/api/v1/security-events').expect(401);
   });
 
-  it.each([
-    RoleCode.STUDENT,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.HOD,
-    RoleCode.FACULTY,
-  ])('forbids %s from reading audit logs (403)', async (role) => {
+  it('forbids STUDENT from reading audit logs (403)', async () => {
     injectedUser = {
       userId: '11111111-1111-4111-8111-111111111111',
       institutionId: '22222222-2222-4222-8222-222222222222',
       email: 'user@college.edu',
-      roles: [role],
+      roles: [RoleCode.STUDENT],
     };
 
     await request(app.getHttpServer()).get('/api/v1/audit-logs').expect(403);
     await request(app.getHttpServer()).get('/api/v1/security-events').expect(403);
   });
 
-  it.each([RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN, RoleCode.AUDITOR])(
-    'allows %s to read institution-scoped audit logs (200)',
-    async (role) => {
-      injectedUser = {
-        userId: '11111111-1111-4111-8111-111111111111',
-        institutionId: '22222222-2222-4222-8222-222222222222',
-        email: 'admin@college.edu',
-        roles: [role],
-      };
+  it('allows DEPARTMENT_COORDINATOR to read institution-scoped audit logs (200)', async () => {
+    injectedUser = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      institutionId: '22222222-2222-4222-8222-222222222222',
+      email: 'coordinator@college.edu',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    };
 
-      const res = await request(app.getHttpServer()).get('/api/v1/audit-logs').expect(200);
-      expect(res.body.success).toBe(true);
-      expect(mockPrismaService.auditLog.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { institutionId: '22222222-2222-4222-8222-222222222222' },
-        }),
-      );
-    },
-  );
+    const res = await request(app.getHttpServer()).get('/api/v1/audit-logs').expect(200);
+    expect(res.body.success).toBe(true);
+    expect(mockPrismaService.auditLog.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { institutionId: '22222222-2222-4222-8222-222222222222' },
+      }),
+    );
+  });
 
   it('exposes no mutation endpoints for audit logs (PATCH/DELETE return 404)', async () => {
     injectedUser = {
       userId: '11111111-1111-4111-8111-111111111111',
       institutionId: '22222222-2222-4222-8222-222222222222',
-      email: 'super@college.edu',
-      roles: [RoleCode.SUPER_ADMIN],
+      email: 'coordinator@college.edu',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
     };
 
     const id = '33333333-3333-4333-8333-333333333333';
@@ -127,8 +119,8 @@ describe('AuditController Authorization & Immutability (e2e)', () => {
     injectedUser = {
       userId: '11111111-1111-4111-8111-111111111111',
       institutionId: '22222222-2222-4222-8222-222222222222',
-      email: 'admin@college.edu',
-      roles: [RoleCode.COLLEGE_ADMIN],
+      email: 'coordinator@college.edu',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
     };
 
     await request(app.getHttpServer()).get('/api/v1/audit-logs/not-a-uuid').expect(400);

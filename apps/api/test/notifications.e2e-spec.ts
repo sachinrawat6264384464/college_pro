@@ -36,12 +36,8 @@ describe('Notifications & Announcements (e2e)', () => {
   const semActiveId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const catNoCertId = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1';
 
-  const adminUserId = '10101010-1010-4010-8010-101010101010';
-  const hodCsUserId = '20202020-2020-4020-8020-202020202020';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
   const coordMechUserId = '31313131-3131-4131-8131-313131313131';
-  const facultyCsUserId = '40404040-4040-4040-8040-404040404040';
-  const facultyMechUserId = '41414141-4141-4141-8141-414141414141';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
   const stuBUserId = '60606060-6060-4060-8060-606060606060';
 
@@ -51,12 +47,8 @@ describe('Notifications & Announcements (e2e)', () => {
   const enrBId = 'e4e4e4e4-e4e4-44e4-84e4-e4e4e4e4e4e4';
 
   const usersList = [
-    { id: adminUserId, institutionId: instId, email: 'admin@college.edu', fullName: 'College Admin', isActive: true, deletedAt: null, roles: [RoleCode.COLLEGE_ADMIN] },
-    { id: hodCsUserId, institutionId: instId, email: 'hod.cs@college.edu', fullName: 'HOD CS', isActive: true, deletedAt: null, roles: [RoleCode.HOD] },
     { id: coordCsAUserId, institutionId: instId, email: 'coord.csa@college.edu', fullName: 'Coord A', isActive: true, deletedAt: null, roles: [RoleCode.DEPARTMENT_COORDINATOR] },
     { id: coordMechUserId, institutionId: instId, email: 'coord.mech@college.edu', fullName: 'Coord Mech', isActive: true, deletedAt: null, roles: [RoleCode.DEPARTMENT_COORDINATOR] },
-    { id: facultyCsUserId, institutionId: instId, email: 'fac.cs@college.edu', fullName: 'Faculty CS', isActive: true, deletedAt: null, roles: [RoleCode.FACULTY] },
-    { id: facultyMechUserId, institutionId: instId, email: 'fac.mech@college.edu', fullName: 'Faculty Mech', isActive: true, deletedAt: null, roles: [RoleCode.FACULTY] },
     { id: stuAUserId, institutionId: instId, email: 'stua@college.edu', fullName: 'Student A', isActive: true, deletedAt: null, roles: [RoleCode.STUDENT] },
     { id: stuBUserId, institutionId: instId, email: 'stub@college.edu', fullName: 'Student B', isActive: true, deletedAt: null, roles: [RoleCode.STUDENT] },
   ];
@@ -188,10 +180,10 @@ describe('Notifications & Announcements (e2e)', () => {
   let announcementReads: AnnouncementReadRow[] = [];
 
   function userDeptMembership(userId: string): string[] {
-    if (userId === hodCsUserId || userId === facultyCsUserId || userId === coordCsAUserId || userId === stuAUserId || userId === stuBUserId) {
+    if (userId === coordCsAUserId || userId === stuAUserId || userId === stuBUserId) {
       return [deptCsId];
     }
-    if (userId === facultyMechUserId || userId === coordMechUserId) {
+    if (userId === coordMechUserId) {
       return [deptMechId];
     }
     return [];
@@ -299,9 +291,7 @@ describe('Notifications & Announcements (e2e)', () => {
       findFirst: jest.fn(async ({ where }: { where: { id?: string } }) =>
         departments.find((d) => d.id === where.id) ?? null,
       ),
-      findMany: jest.fn(async ({ where }: { where: { hodUserId?: string } }) =>
-        where.hodUserId === hodCsUserId ? [{ id: deptCsId }] : [],
-      ),
+      findMany: jest.fn(async () => []),
     },
     coordinatorAssignment: {
       findMany: jest.fn(async ({ where }: { where: { coordinatorUserId?: string; departmentId?: string } }) => {
@@ -321,11 +311,7 @@ describe('Notifications & Announcements (e2e)', () => {
       }),
     },
     facultyProfile: {
-      findMany: jest.fn(async ({ where }: { where: { userId?: string } }) => {
-        if (where.userId === facultyCsUserId) return [{ departmentId: deptCsId }];
-        if (where.userId === facultyMechUserId) return [{ departmentId: deptMechId }];
-        return [];
-      }),
+      findMany: jest.fn(async () => []),
     },
     studentProfile: {
       findFirst: jest.fn(async ({ where }: { where: { id?: string; userId?: string } }) =>
@@ -880,77 +866,61 @@ describe('Notifications & Announcements (e2e)', () => {
     expect(finalUnread.body.data.unreadCount).toBe(1);
   });
 
-  it('enforces Announcement RBAC, HOD department restriction, and role/department audience visibility', async () => {
-    const adminToken = await tokenFor(adminUserId);
-    const hodCsToken = await tokenFor(hodCsUserId);
+  it('enforces Announcement RBAC and role/department audience visibility', async () => {
     const coordToken = await tokenFor(coordCsAUserId);
-    const facCsToken = await tokenFor(facultyCsUserId);
-    const facMechToken = await tokenFor(facultyMechUserId);
     const stuAToken = await tokenFor(stuAUserId);
 
-    // 1. Coordinator cannot create/publish announcements (403)
+    // 1. Student cannot create/publish announcements (403)
     await request(app.getHttpServer())
       .post('/api/v1/announcements')
-      .set('Authorization', `Bearer ${coordToken}`)
-      .send({ title: 'Unauthorized', content: 'Coordinator attempt' })
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .send({ title: 'Unauthorized', content: 'Student attempt' })
       .expect(403);
 
-    // 2. HOD CS cannot create institution-wide (null) or Mech announcement (403)
-    await request(app.getHttpServer())
-      .post('/api/v1/announcements')
-      .set('Authorization', `Bearer ${hodCsToken}`)
-      .send({ title: 'Global Notice', content: 'Should fail for HOD' })
-      .expect(403);
-    await request(app.getHttpServer())
-      .post('/api/v1/announcements')
-      .set('Authorization', `Bearer ${hodCsToken}`)
-      .send({ title: 'Mech Notice', content: 'Should fail for CS HOD', departmentId: deptMechId })
-      .expect(403);
-
-    // 3. HOD CS creates CS Faculty-only draft -> edits -> publishes
+    // 2. Coordinator creates Coordinator-only draft -> edits -> publishes
     const draftRes = await request(app.getHttpServer())
       .post('/api/v1/announcements')
-      .set('Authorization', `Bearer ${hodCsToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({
-        title: 'CS Faculty Meeting',
+        title: 'Coordinator Evaluation Meeting',
         content: 'Agenda draft',
         departmentId: deptCsId,
-        targetRoles: [RoleCode.FACULTY],
+        targetRoles: [RoleCode.DEPARTMENT_COORDINATOR],
         priority: NotificationPriority.HIGH,
       })
       .expect(201);
-    const annHodId = draftRes.body.data.id as string;
+    const annCoordId = draftRes.body.data.id as string;
 
     await request(app.getHttpServer())
-      .patch(`/api/v1/announcements/${annHodId}`)
-      .set('Authorization', `Bearer ${hodCsToken}`)
-      .send({ content: 'Updated CS faculty evaluation agenda' })
+      .patch(`/api/v1/announcements/${annCoordId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .send({ content: 'Updated CS coordinator evaluation agenda' })
       .expect(200);
 
     await request(app.getHttpServer())
-      .post(`/api/v1/announcements/${annHodId}/publish`)
-      .set('Authorization', `Bearer ${hodCsToken}`)
+      .post(`/api/v1/announcements/${annCoordId}/publish`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({})
       .expect(201);
 
-    // CS Faculty sees it & marks read; CS Student & Mech Faculty do NOT see it and get 403 on detail
-    const facCsFeed = await request(app.getHttpServer())
+    // Coordinator sees it & marks read; Student does NOT see it and gets 403 on detail
+    const coordFeed = await request(app.getHttpServer())
       .get('/api/v1/announcements')
-      .set('Authorization', `Bearer ${facCsToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(facCsFeed.body.data).toHaveLength(1);
-    expect(facCsFeed.body.data[0].isRead).toBe(false);
+    expect(coordFeed.body.data).toHaveLength(1);
+    expect(coordFeed.body.data[0].isRead).toBe(false);
 
     await request(app.getHttpServer())
-      .post(`/api/v1/announcements/${annHodId}/read`)
-      .set('Authorization', `Bearer ${facCsToken}`)
+      .post(`/api/v1/announcements/${annCoordId}/read`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(201);
 
-    const facCsFeedAfterRead = await request(app.getHttpServer())
+    const coordFeedAfterRead = await request(app.getHttpServer())
       .get('/api/v1/announcements')
-      .set('Authorization', `Bearer ${facCsToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(facCsFeedAfterRead.body.data[0].isRead).toBe(true);
+    expect(coordFeedAfterRead.body.data[0].isRead).toBe(true);
 
     const stuFeed = await request(app.getHttpServer())
       .get('/api/v1/announcements')
@@ -958,24 +928,14 @@ describe('Notifications & Announcements (e2e)', () => {
       .expect(200);
     expect(stuFeed.body.data).toHaveLength(0);
     await request(app.getHttpServer())
-      .get(`/api/v1/announcements/${annHodId}`)
+      .get(`/api/v1/announcements/${annCoordId}`)
       .set('Authorization', `Bearer ${stuAToken}`)
       .expect(403);
 
-    const facMechFeed = await request(app.getHttpServer())
-      .get('/api/v1/announcements')
-      .set('Authorization', `Bearer ${facMechToken}`)
-      .expect(200);
-    expect(facMechFeed.body.data).toHaveLength(0);
-    await request(app.getHttpServer())
-      .get(`/api/v1/announcements/${annHodId}`)
-      .set('Authorization', `Bearer ${facMechToken}`)
-      .expect(403);
-
-    // 4. College Admin publishes HIGH priority institution-wide announcement -> visible to Student A -> archived hides it
+    // 3. Coordinator publishes HIGH priority institution-wide announcement -> visible to Student A -> archived hides it
     const globalAnn = await request(app.getHttpServer())
       .post('/api/v1/announcements')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({
         title: 'Annual Convocation & Achievement Showcase',
         content: 'All departments and students invited.',
@@ -994,7 +954,7 @@ describe('Notifications & Announcements (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/api/v1/announcements/${globalAnnId}/archive`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(201);
 
     const stuFeedAfterArchive = await request(app.getHttpServer())

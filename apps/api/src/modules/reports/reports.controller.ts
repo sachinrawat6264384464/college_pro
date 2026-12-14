@@ -31,20 +31,9 @@ import {
 } from './dto/reports.dto';
 import { ReportsService } from './reports.service';
 
-const REPORTS_READ_ROLES = [
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-  RoleCode.HOD,
-  RoleCode.DEPARTMENT_COORDINATOR,
-  RoleCode.AUDITOR,
-] as const;
+const REPORTS_READ_ROLES = [RoleCode.DEPARTMENT_COORDINATOR] as const;
 
-const REPORTS_EXPORT_ROLES = [
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-  RoleCode.HOD,
-  RoleCode.DEPARTMENT_COORDINATOR,
-] as const;
+const REPORTS_EXPORT_ROLES = [RoleCode.DEPARTMENT_COORDINATOR] as const;
 
 @ApiTags('Reports')
 @ApiBearerAuth()

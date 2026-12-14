@@ -69,8 +69,8 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function AcademicManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManageAcademic = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
-  const isSuperAdmin = hasAnyRole(actor, [RoleCode.SUPER_ADMIN]);
+  const canManageAcademic = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const isSuperAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [semesterModalOpen, setSemesterModalOpen] = useState(false);
   const [policyTarget, setPolicyTarget] = useState<SemesterListItem | null>(null);

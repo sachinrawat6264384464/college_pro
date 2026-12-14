@@ -59,7 +59,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 export function StudentDetailView({ studentId }: { studentId: string }) {
   const router = useRouter();
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const studentQuery = useStudentDetailQuery(studentId);
   const mutations = useStudentMutations(studentId);

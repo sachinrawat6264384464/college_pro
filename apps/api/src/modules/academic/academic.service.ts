@@ -1416,12 +1416,14 @@ export class AcademicService {
         institutionId,
         deletedAt: null,
         isActive: true,
-        userRoles: { some: { role: { code: RoleCode.HOD } } },
+        userRoles: { some: { role: { code: RoleCode.DEPARTMENT_COORDINATOR } } },
       },
       select: { id: true },
     });
     if (!user) {
-      throw new BadRequestException('Assigned HOD must be an active user with the HOD role');
+      throw new BadRequestException(
+        'Assigned department lead must be an active user with the DEPARTMENT_COORDINATOR role',
+      );
     }
   }
 }

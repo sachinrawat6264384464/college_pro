@@ -6,32 +6,31 @@ import { filterNavigationForRoles } from '@/lib/navigation';
 import { AppShell } from './app-shell';
 
 describe('AppShell & Role Navigation', () => {
-  it('filters navigation strictly to permitted backend roles', () => {
+  it('filters navigation strictly to Department Coordinator and Student roles', () => {
     const studentLabels = filterNavigationForRoles([RoleCode.STUDENT]).flatMap((section) =>
       section.items.map((item) => item.label),
     );
     expect(studentLabels).toContain('My Achievements');
     expect(studentLabels).not.toContain('User Directory');
+    expect(studentLabels).not.toContain('Departments');
     expect(studentLabels).not.toContain('Review Queue');
     expect(studentLabels).not.toContain('Reports & Exports');
     expect(studentLabels).not.toContain('Audit & Security');
 
-    const facultyLabels = filterNavigationForRoles([RoleCode.FACULTY]).flatMap((section) =>
-      section.items.map((item) => item.label),
+    const coordLabels = filterNavigationForRoles([RoleCode.DEPARTMENT_COORDINATOR]).flatMap(
+      (section) => section.items.map((item) => item.label),
     );
-    expect(facultyLabels).toContain('Students');
-    expect(facultyLabels).toContain('Submissions');
-    expect(facultyLabels).not.toContain('Review Queue');
-    expect(facultyLabels).not.toContain('Reports & Exports');
-    expect(facultyLabels).not.toContain('Audit & Security');
-
-    const auditorLabels = filterNavigationForRoles([RoleCode.AUDITOR]).flatMap((section) =>
-      section.items.map((item) => item.label),
-    );
-    expect(auditorLabels).toContain('Audit & Security');
-    expect(auditorLabels).toContain('Review Queue');
-    expect(auditorLabels).toContain('Reports & Exports');
-    expect(auditorLabels).not.toContain('My Achievements');
+    expect(coordLabels).toContain('User Directory');
+    expect(coordLabels).toContain('Departments');
+    expect(coordLabels).toContain('Academic Structure');
+    expect(coordLabels).toContain('Coordinators');
+    expect(coordLabels).toContain('Students');
+    expect(coordLabels).toContain('Submissions');
+    expect(coordLabels).toContain('Review Queue');
+    expect(coordLabels).toContain('Reports & Exports');
+    expect(coordLabels).toContain('Announcements');
+    expect(coordLabels).toContain('Audit & Security');
+    expect(coordLabels).not.toContain('My Achievements');
   });
 
   it('renders AppShell with skip link, unread count badge, and user menu actions', async () => {
@@ -67,7 +66,18 @@ describe('AppShell & Role Navigation', () => {
       'aria-current',
       'page',
     );
-    expect(within(nav).queryByRole('link', { name: 'User Directory' })).not.toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'User Directory' })).toHaveAttribute(
+      'href',
+      '/users',
+    );
+    expect(within(nav).getByRole('link', { name: 'Departments' })).toHaveAttribute(
+      'href',
+      '/departments',
+    );
+    expect(within(nav).getByRole('link', { name: 'Audit & Security' })).toHaveAttribute(
+      'href',
+      '/audit',
+    );
 
     await user.click(screen.getByRole('button', { name: /Dr\. Priya Nair/i }));
     await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));

@@ -39,13 +39,7 @@ export class ReviewsController {
 
   @Get('reviews/queue')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACHIEVEMENTS_READ)
   @CheckScope({
     accessType: 'READ',
@@ -68,13 +62,7 @@ export class ReviewsController {
 
   @Get('reviews/submissions/:id')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACHIEVEMENTS_READ)
   @CheckScope({
     accessType: 'READ',
@@ -96,14 +84,7 @@ export class ReviewsController {
 
   @Get('submissions/:id/reviews')
   @UseGuards(ScopeGuard)
-  @Roles(
-    RoleCode.SUPER_ADMIN,
-    RoleCode.COLLEGE_ADMIN,
-    RoleCode.HOD,
-    RoleCode.DEPARTMENT_COORDINATOR,
-    RoleCode.STUDENT,
-    RoleCode.AUDITOR,
-  )
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR, RoleCode.STUDENT)
   @RequirePermissions(PermissionCode.ACHIEVEMENTS_READ)
   @CheckScope({
     accessType: 'READ',
@@ -222,7 +203,7 @@ export class ReviewsController {
 
   @Post('submissions/:id/override')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.SUBMISSIONS_OVERRIDE)
   @CheckScope({
     accessType: 'WRITE',

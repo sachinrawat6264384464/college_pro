@@ -25,24 +25,16 @@ describe('Reports & Exports (e2e)', () => {
   const sem1Id = '77777777-7777-4777-8777-777777777771';
   const catId = '88888888-8888-4888-8888-888888888881';
 
-  const adminId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
-  const hodCsId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2';
   const coordCsAId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
-  const auditorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4';
-  const facultyId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5';
   const studentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6';
 
   const users = [
-    { id: adminId, institutionId: instId, email: 'admin@college.edu', fullName: 'Admin', roles: [RoleCode.COLLEGE_ADMIN] },
-    { id: hodCsId, institutionId: instId, email: 'hod@college.edu', fullName: 'HOD CSE', roles: [RoleCode.HOD] },
     { id: coordCsAId, institutionId: instId, email: 'coord@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] },
-    { id: auditorId, institutionId: instId, email: 'auditor@college.edu', fullName: 'Auditor', roles: [RoleCode.AUDITOR] },
-    { id: facultyId, institutionId: instId, email: 'faculty@college.edu', fullName: 'Faculty', roles: [RoleCode.FACULTY] },
     { id: studentId, institutionId: instId, email: 'student@college.edu', fullName: 'Student', roles: [RoleCode.STUDENT] },
   ];
 
   const departments = [
-    { id: deptCsId, institutionId: instId, code: 'CSE', name: 'Computer Science', hodUserId: hodCsId, isActive: true, deletedAt: null },
+    { id: deptCsId, institutionId: instId, code: 'CSE', name: 'Computer Science', hodUserId: null, isActive: true, deletedAt: null },
     { id: deptEceId, institutionId: instId, code: 'ECE', name: 'Electronics', hodUserId: null, isActive: true, deletedAt: null },
   ];
 
@@ -275,11 +267,10 @@ describe('Reports & Exports (e2e)', () => {
     securityEvents.length = 0;
   });
 
-  it('enforces RBAC on reports read and export (Student & Faculty denied, Auditor read-only)', async () => {
-    const [stuToken, facToken, audToken] = await Promise.all([
+  it('enforces RBAC on reports read and export (Student denied 403, Department Coordinator allowed institution-wide)', async () => {
+    const [stuToken, coordToken] = await Promise.all([
       tokenFor(studentId),
-      tokenFor(facultyId),
-      tokenFor(auditorId),
+      tokenFor(coordCsAId),
     ]);
 
     await request(app.getHttpServer())
@@ -288,70 +279,44 @@ describe('Reports & Exports (e2e)', () => {
       .expect(403);
 
     await request(app.getHttpServer())
-      .get('/api/v1/reports/students')
-      .set('Authorization', `Bearer ${facToken}`)
-      .expect(403);
-
-    const audRead = await request(app.getHttpServer())
-      .get('/api/v1/reports/departments')
-      .set('Authorization', `Bearer ${audToken}`)
-      .expect(200);
-    expect(audRead.body.data.items).toHaveLength(2);
-
-    await request(app.getHttpServer())
       .post('/api/v1/reports/export')
-      .set('Authorization', `Bearer ${audToken}`)
+      .set('Authorization', `Bearer ${stuToken}`)
       .send({ reportType: ReportType.DEPARTMENTS, format: ReportFormat.CSV })
       .expect(403);
+
+    const coordRead = await request(app.getHttpServer())
+      .get('/api/v1/reports/departments')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(200);
+    expect(coordRead.body.data.items).toHaveLength(2);
   });
 
-  it('enforces HOD department scope and Coordinator section scope isolation on report queries & exports', async () => {
-    const [hodToken, coordToken] = await Promise.all([
-      tokenFor(hodCsId),
-      tokenFor(coordCsAId),
-    ]);
+  it('allows Department Coordinator to query all sections & departments within institution', async () => {
+    const coordToken = await tokenFor(coordCsAId);
 
-    // HOD allowed on CSE, denied on ECE
-    const hodOk = await request(app.getHttpServer())
+    const cseOk = await request(app.getHttpServer())
       .get(`/api/v1/reports/departments?departmentId=${deptCsId}`)
-      .set('Authorization', `Bearer ${hodToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(hodOk.body.data.items[0].departmentCode).toBe('CSE');
+    expect(cseOk.body.data.items[0].departmentCode).toBe('CSE');
 
     await request(app.getHttpServer())
       .get(`/api/v1/reports/departments?departmentId=${deptEceId}`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(403);
-
-    // Coordinator allowed on Section A, denied on unassigned Section B (including on export)
-    await request(app.getHttpServer())
-      .get(`/api/v1/reports/students?sectionId=${secCsAId}`)
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
 
     await request(app.getHttpServer())
       .get(`/api/v1/reports/students?sectionId=${secCsBId}`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    await request(app.getHttpServer())
-      .post('/api/v1/reports/export')
-      .set('Authorization', `Bearer ${coordToken}`)
-      .send({
-        reportType: ReportType.STUDENTS,
-        format: ReportFormat.CSV,
-        sectionId: secCsBId,
-      })
-      .expect(403);
-    expect(securityEvents.some((e) => e.eventType === 'AUTHORIZATION_SCOPE_DENIED')).toBe(true);
+      .expect(200);
   });
 
   it('streams binary CSV, XLSX, and PDF exports cleanly with ReportJob, ExportLog, and AuditLog', async () => {
-    const adminToken = await tokenFor(adminId);
+    const coordToken = await tokenFor(coordCsAId);
 
     const csvRes = await request(app.getHttpServer())
       .post('/api/v1/reports/export')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ reportType: ReportType.STUDENTS, format: ReportFormat.CSV })
       .expect(200);
     expect(csvRes.headers['content-type']).toContain('text/csv');
@@ -360,7 +325,7 @@ describe('Reports & Exports (e2e)', () => {
 
     const xlsxRes = await request(app.getHttpServer())
       .post('/api/v1/reports/export')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ reportType: ReportType.CATEGORIES, format: ReportFormat.XLSX })
       .buffer(true)
       .parse((res, cb) => {
@@ -374,7 +339,7 @@ describe('Reports & Exports (e2e)', () => {
 
     const pdfRes = await request(app.getHttpServer())
       .post('/api/v1/reports/export')
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ reportType: ReportType.DEPARTMENTS, format: ReportFormat.PDF })
       .buffer(true)
       .parse((res, cb) => {

@@ -51,10 +51,10 @@ describe('AchievementsService', () => {
   let service: AchievementsService;
 
   const adminUser: AuthenticatedUser = {
-    userId: 'admin-1',
+    userId: 'coord-1',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    email: 'coordinator@college.edu',
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
   const studentUser: AuthenticatedUser = {

@@ -38,10 +38,7 @@ describe('CertificatesModule (e2e)', () => {
   const semActiveId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const catCertReqId = 'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c2c2';
 
-  const adminUserId = '10101010-1010-4010-8010-101010101010';
-  const hodCsUserId = '20202020-2020-4020-8020-202020202020';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
-  const facultyCsUserId = '40404040-4040-4040-8040-404040404040';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
   const stuBUserId = '60606060-6060-4060-8060-606060606060';
   const stuMechUserId = '70707070-7070-4070-8070-707070707070';
@@ -55,10 +52,7 @@ describe('CertificatesModule (e2e)', () => {
   const enrMechId = 'e5e5e5e5-e5e5-45e5-85e5-e5e5e5e5e5e5';
 
   const users = new Map<string, { id: string; email: string; fullName: string; roles: RoleCode[] }>([
-    [adminUserId, { id: adminUserId, email: 'admin@college.edu', fullName: 'Admin', roles: [RoleCode.COLLEGE_ADMIN] }],
-    [hodCsUserId, { id: hodCsUserId, email: 'hod.cs@college.edu', fullName: 'HOD CS', roles: [RoleCode.HOD] }],
     [coordCsAUserId, { id: coordCsAUserId, email: 'coord.csa@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] }],
-    [facultyCsUserId, { id: facultyCsUserId, email: 'fac.cs@college.edu', fullName: 'Faculty CS', roles: [RoleCode.FACULTY] }],
     [stuAUserId, { id: stuAUserId, email: 'stua@college.edu', fullName: 'Student A', roles: [RoleCode.STUDENT] }],
     [stuBUserId, { id: stuBUserId, email: 'stub@college.edu', fullName: 'Student B', roles: [RoleCode.STUDENT] }],
     [stuMechUserId, { id: stuMechUserId, email: 'stumech@college.edu', fullName: 'Student Mech', roles: [RoleCode.STUDENT] }],
@@ -283,10 +277,7 @@ describe('CertificatesModule (e2e)', () => {
       findMany: jest.fn().mockResolvedValue([]),
     },
     department: {
-      findMany: jest.fn(async ({ where }: { where: { hodUserId?: string } }) => {
-        if (where.hodUserId === hodCsUserId) return [{ id: deptCsId }];
-        return [];
-      }),
+      findMany: jest.fn(async () => []),
     },
     coordinatorAssignment: {
       findMany: jest.fn(async ({ where }: { where: { coordinatorUserId?: string } }) => {
@@ -297,9 +288,7 @@ describe('CertificatesModule (e2e)', () => {
       }),
     },
     facultyProfile: {
-      findMany: jest.fn(async ({ where }: { where: { userId?: string } }) =>
-        where.userId === facultyCsUserId ? [{ departmentId: deptCsId }] : [],
-      ),
+      findMany: jest.fn(async () => []),
     },
     section: {
       findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
@@ -557,14 +546,11 @@ describe('CertificatesModule (e2e)', () => {
     expect(certificates).toHaveLength(0);
   });
 
-  it('enforces upload -> duplicate SHA-256 warning -> signed download -> anti-IDOR & RBAC/Scope isolation', async () => {
+  it('enforces upload -> duplicate SHA-256 warning -> signed download -> anti-IDOR & Coordinator archive', async () => {
     const stuAToken = await tokenFor(stuAUserId);
     const stuBToken = await tokenFor(stuBUserId);
     const stuMechToken = await tokenFor(stuMechUserId);
     const coordToken = await tokenFor(coordCsAUserId);
-    const hodToken = await tokenFor(hodCsUserId);
-    const facultyToken = await tokenFor(facultyCsUserId);
-    const adminToken = await tokenFor(adminUserId);
 
     // Student A and Student B create submissions
     const subARes = await request(app.getHttpServer())
@@ -652,19 +638,18 @@ describe('CertificatesModule (e2e)', () => {
       .attach('file', PNG_BYTES, { filename: 'intrude.png', contentType: 'image/png' })
       .expect(403);
 
-    // Student CANNOT inspect duplicate matches endpoint (403)
+    // Student CANNOT inspect duplicate matches or archive (403)
     await request(app.getHttpServer())
       .get(`/api/v1/certificates/${certBId}/duplicates`)
       .set('Authorization', `Bearer ${stuBToken}`)
       .expect(403);
-
-    // Faculty CANNOT access private student certificates (403)
     await request(app.getHttpServer())
-      .get(`/api/v1/certificates/${certAId}`)
-      .set('Authorization', `Bearer ${facultyToken}`)
+      .post(`/api/v1/certificates/${certAId}/archive`)
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .send({ reason: 'Unauthorized attempt' })
       .expect(403);
 
-    // Coordinator Section A can access & get signed download URL for Cert A (200), denied Cert B in Section B (403)
+    // Department Coordinator gets signed download URL & full duplicate match inspection across sections (200)
     const dlCoord = await request(app.getHttpServer())
       .get(`/api/v1/certificates/${certAId}/download?mode=download`)
       .set('Authorization', `Bearer ${coordToken}`)
@@ -672,30 +657,17 @@ describe('CertificatesModule (e2e)', () => {
     expect(dlCoord.body.data.url).toContain('signature=signed-mock');
     expect(dlCoord.body.data.url).toContain('attachment=true');
 
-    await request(app.getHttpServer())
-      .get(`/api/v1/certificates/${certBId}`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .expect(403);
-
-    // Coordinator A inspects duplicates on Cert A and sees masked student identity for out-of-scope Section B match
     const dupCoord = await request(app.getHttpServer())
       .get(`/api/v1/certificates/${certAId}/duplicates`)
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
     expect(dupCoord.body.data.matchCount).toBe(1);
-    expect(dupCoord.body.data.matches[0].student).toBeNull();
+    expect(dupCoord.body.data.matches[0].student.enrollmentNumber).toBe('2026CSE002');
 
-    // HOD CS can view both Cert A & Cert B and inspect full duplicate details in CS
-    const dupHod = await request(app.getHttpServer())
-      .get(`/api/v1/certificates/${certAId}/duplicates`)
-      .set('Authorization', `Bearer ${hodToken}`)
-      .expect(200);
-    expect(dupHod.body.data.matches[0].student.enrollmentNumber).toBe('2026CSE002');
-
-    // Admin can archive Cert A non-destructively (201) without deleting historical link
+    // Coordinator can archive Cert A non-destructively (201) without deleting historical link
     const archived = await request(app.getHttpServer())
       .post(`/api/v1/certificates/${certAId}/archive`)
-      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .send({ reason: 'Audit verification completed' })
       .expect(201);
     expect(archived.body.data.verificationStatus).toBe(CertificateVerificationStatus.ARCHIVED);

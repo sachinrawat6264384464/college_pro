@@ -136,8 +136,8 @@ describe('Achievements & Certificates Screens', () => {
       return jsonResponse({});
     });
 
-    // Faculty cannot access certificates
-    setActor(RoleCode.FACULTY);
+    // Non-owner Student cannot view another student's certificates
+    setActor(RoleCode.STUDENT);
     const { unmount } = renderWithQuery(
       <CertificateManagerCard
         submissionId="sub-1"

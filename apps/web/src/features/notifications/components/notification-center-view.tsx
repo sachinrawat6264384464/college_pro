@@ -49,7 +49,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function NotificationCenterView() {
   const actor = useAuthStore((state) => state.user);
-  const canDispatchReminders = hasAnyRole(actor, [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN]);
+  const canDispatchReminders = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);

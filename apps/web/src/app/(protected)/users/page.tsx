@@ -5,7 +5,7 @@ import { UsersManager } from '@/features/core/components/users-manager';
 export default function UsersPage() {
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN, RoleCode.AUDITOR]}
+      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
     >
       <UsersManager />
     </ProtectedRoute>

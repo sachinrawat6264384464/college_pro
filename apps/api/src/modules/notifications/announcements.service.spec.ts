@@ -9,35 +9,35 @@ import { NotificationDispatcherService } from './notification-dispatcher.service
 
 describe('AnnouncementsService', () => {
   const adminActor: AuthenticatedUser = {
-    userId: 'admin-1',
+    userId: 'coord-1',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    email: 'coordinator@college.edu',
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
-  const hodActor: AuthenticatedUser = {
-    userId: 'hod-cs',
+  const studentActor: AuthenticatedUser = {
+    userId: 'stu-actor',
     institutionId: 'inst-1',
-    email: 'hod.cs@college.edu',
-    roles: [RoleCode.HOD],
+    email: 'student.actor@college.edu',
+    roles: [RoleCode.STUDENT],
   };
 
-  const hodScope: ResolvedAccessScope = {
-    userId: 'hod-cs',
+  const studentActorScope: ResolvedAccessScope = {
+    userId: 'stu-actor',
     institutionId: 'inst-1',
-    roles: [RoleCode.HOD],
+    roles: [RoleCode.STUDENT],
     isGlobalRead: false,
     isGlobalWrite: false,
-    hodDepartmentIds: ['dept-cs'],
+    hodDepartmentIds: [],
     coordinatorAssignments: [],
     facultyDepartmentIds: [],
-    studentProfileId: null,
+    studentProfileId: 'stu-prof-1',
   };
 
   const adminScope: ResolvedAccessScope = {
-    userId: 'admin-1',
+    userId: 'coord-1',
     institutionId: 'inst-1',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
     isGlobalRead: true,
     isGlobalWrite: true,
     hodDepartmentIds: [],
@@ -96,11 +96,11 @@ describe('AnnouncementsService', () => {
     );
   });
 
-  it('forbids HOD from creating institution-wide or cross-department announcements', async () => {
+  it('forbids Student from creating institution-wide or department announcements', async () => {
     await expect(
       service.create(
-        hodActor,
-        hodScope,
+        studentActor,
+        studentActorScope,
         {
           title: 'Campus Closed',
           content: 'Institution wide notice',
@@ -115,8 +115,8 @@ describe('AnnouncementsService', () => {
 
     await expect(
       service.create(
-        hodActor,
-        hodScope,
+        studentActor,
+        studentActorScope,
         {
           title: 'Mech Notice',
           content: 'Department notice',
@@ -200,9 +200,9 @@ describe('AnnouncementsService', () => {
       ForbiddenException,
     );
 
-    // CS Faculty-only announcement denied to CS Student
+    // Coordinator-only announcement denied to CS Student
     prisma.announcement.findFirst.mockResolvedValue({
-      id: 'ann-fac',
+      id: 'ann-coord',
       institutionId: 'inst-1',
       departmentId: 'dept-cs',
       status: AnnouncementStatus.PUBLISHED,
@@ -210,10 +210,10 @@ describe('AnnouncementsService', () => {
       startsAt: null,
       publishedAt: new Date(Date.now() - 1000),
       expiresAt: null,
-      targetRoles: [RoleCode.FACULTY],
+      targetRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       reads: [],
     });
-    await expect(service.getById(stuActor, stuCsScope, 'ann-fac')).rejects.toThrow(
+    await expect(service.getById(stuActor, stuCsScope, 'ann-coord')).rejects.toThrow(
       ForbiddenException,
     );
   });

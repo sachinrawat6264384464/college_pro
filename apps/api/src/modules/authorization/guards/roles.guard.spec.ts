@@ -48,49 +48,23 @@ describe('RolesGuard', () => {
   });
 
   it('throws UnauthorizedException when user is missing on role/permission protected route', () => {
-    mockMetadata({ roles: [RoleCode.COLLEGE_ADMIN] });
+    mockMetadata({ roles: [RoleCode.DEPARTMENT_COORDINATOR] });
     expect(() => guard.canActivate(createContext(undefined))).toThrow(UnauthorizedException);
   });
 
-  it('forbids vertical escalation (College Admin cannot hit Super Admin INSTITUTION_MANAGE)', () => {
+  it('blocks vertical escalation from Student to Coordinator institutional endpoints', () => {
     mockMetadata({
-      roles: [RoleCode.SUPER_ADMIN],
-      permissions: [PermissionCode.INSTITUTION_MANAGE],
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      permissions: [PermissionCode.USERS_MANAGE],
     });
 
     expect(() =>
       guard.canActivate(
         createContext({
-          userId: 'u-1',
+          userId: 'stu-1',
           institutionId: 'inst-1',
-          email: 'cadmin@college.edu',
-          roles: [RoleCode.COLLEGE_ADMIN],
-        }),
-      ),
-    ).toThrow(ForbiddenException);
-  });
-
-  it('enforces read-only restrictions on HOD, Faculty, and Auditor permissions', () => {
-    mockMetadata({ permissions: [PermissionCode.SUBMISSIONS_REVIEW] });
-    expect(() =>
-      guard.canActivate(
-        createContext({
-          userId: 'hod-1',
-          institutionId: 'inst-1',
-          email: 'hod@college.edu',
-          roles: [RoleCode.HOD],
-        }),
-      ),
-    ).toThrow(ForbiddenException);
-
-    mockMetadata({ permissions: [PermissionCode.STUDENTS_MANAGE] });
-    expect(() =>
-      guard.canActivate(
-        createContext({
-          userId: 'aud-1',
-          institutionId: 'inst-1',
-          email: 'auditor@college.edu',
-          roles: [RoleCode.AUDITOR],
+          email: 'student@college.edu',
+          roles: [RoleCode.STUDENT],
         }),
       ),
     ).toThrow(ForbiddenException);
@@ -99,17 +73,38 @@ describe('RolesGuard', () => {
     expect(() =>
       guard.canActivate(
         createContext({
-          userId: 'fac-1',
+          userId: 'stu-1',
           institutionId: 'inst-1',
-          email: 'faculty@college.edu',
-          roles: [RoleCode.FACULTY],
+          email: 'student@college.edu',
+          roles: [RoleCode.STUDENT],
+        }),
+      ),
+    ).toThrow(ForbiddenException);
+
+    mockMetadata({ permissions: [PermissionCode.AUDIT_READ] });
+    expect(() =>
+      guard.canActivate(
+        createContext({
+          userId: 'stu-1',
+          institutionId: 'inst-1',
+          email: 'student@college.edu',
+          roles: [RoleCode.STUDENT],
         }),
       ),
     ).toThrow(ForbiddenException);
   });
 
-  it('allows Coordinator with SUBMISSIONS_REVIEW and Student with ACHIEVEMENTS_SUBMIT', () => {
-    mockMetadata({ permissions: [PermissionCode.SUBMISSIONS_REVIEW] });
+  it('allows Department Coordinator institutional permissions and Student self permissions', () => {
+    mockMetadata({
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      permissions: [
+        PermissionCode.INSTITUTION_MANAGE,
+        PermissionCode.USERS_MANAGE,
+        PermissionCode.SUBMISSIONS_REVIEW,
+        PermissionCode.REPORTS_EXPORT,
+        PermissionCode.AUDIT_READ,
+      ],
+    });
     expect(
       guard.canActivate(
         createContext({

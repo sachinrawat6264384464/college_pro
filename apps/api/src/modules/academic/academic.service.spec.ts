@@ -24,10 +24,10 @@ describe('AcademicService', () => {
   let service: AcademicService;
 
   const admin: AuthenticatedUser = {
-    userId: 'admin-1',
+    userId: 'coord-1',
     institutionId: 'inst-1',
-    email: 'admin@college.edu',
-    roles: [RoleCode.COLLEGE_ADMIN],
+    email: 'coordinator@college.edu',
+    roles: [RoleCode.DEPARTMENT_COORDINATOR],
   };
 
   beforeEach(() => {
@@ -124,10 +124,10 @@ describe('AcademicService', () => {
 
   it('blocks archiving campus, program, branch, or current academic year with active dependents and audits clean archive', async () => {
     const superAdmin: AuthenticatedUser = {
-      userId: 'sa-1',
+      userId: 'coord-1',
       institutionId: 'inst-1',
-      email: 'sa@college.edu',
-      roles: [RoleCode.SUPER_ADMIN],
+      email: 'coordinator@college.edu',
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
     };
 
     mockPrisma.campus.findFirst.mockResolvedValue({ id: 'camp-1', isActive: true });

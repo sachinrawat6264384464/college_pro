@@ -31,15 +31,7 @@ export interface NavSection {
   items: readonly NavItem[];
 }
 
-const ALL_ROLES: readonly RoleCode[] = [
-  RoleCode.SUPER_ADMIN,
-  RoleCode.COLLEGE_ADMIN,
-  RoleCode.HOD,
-  RoleCode.DEPARTMENT_COORDINATOR,
-  RoleCode.FACULTY,
-  RoleCode.STUDENT,
-  RoleCode.AUDITOR,
-];
+const ALL_ROLES: readonly RoleCode[] = [RoleCode.DEPARTMENT_COORDINATOR, RoleCode.STUDENT];
 
 export const NAVIGATION_SECTIONS: readonly NavSection[] = [
   {
@@ -64,19 +56,14 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'User Directory',
         href: '/users',
         icon: Users,
-        allowedRoles: [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN, RoleCode.AUDITOR],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {
         id: 'departments',
         label: 'Departments',
         href: '/departments',
         icon: Building2,
-        allowedRoles: [
-          RoleCode.SUPER_ADMIN,
-          RoleCode.COLLEGE_ADMIN,
-          RoleCode.HOD,
-          RoleCode.AUDITOR,
-        ],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {
         id: 'academic',
@@ -90,27 +77,14 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'Coordinators',
         href: '/coordinators',
         icon: UserCog,
-        allowedRoles: [
-          RoleCode.SUPER_ADMIN,
-          RoleCode.COLLEGE_ADMIN,
-          RoleCode.HOD,
-          RoleCode.DEPARTMENT_COORDINATOR,
-          RoleCode.AUDITOR,
-        ],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {
         id: 'students',
         label: 'Students',
         href: '/students',
         icon: GraduationCap,
-        allowedRoles: [
-          RoleCode.SUPER_ADMIN,
-          RoleCode.COLLEGE_ADMIN,
-          RoleCode.HOD,
-          RoleCode.DEPARTMENT_COORDINATOR,
-          RoleCode.FACULTY,
-          RoleCode.AUDITOR,
-        ],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
     ],
   },
@@ -130,40 +104,21 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'Submissions',
         href: '/submissions/directory',
         icon: FileCheck2,
-        allowedRoles: [
-          RoleCode.SUPER_ADMIN,
-          RoleCode.COLLEGE_ADMIN,
-          RoleCode.HOD,
-          RoleCode.DEPARTMENT_COORDINATOR,
-          RoleCode.FACULTY,
-          RoleCode.AUDITOR,
-        ],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {
         id: 'reviews',
         label: 'Review Queue',
         href: '/reviews',
         icon: CheckSquare,
-        allowedRoles: [
-          RoleCode.DEPARTMENT_COORDINATOR,
-          RoleCode.SUPER_ADMIN,
-          RoleCode.COLLEGE_ADMIN,
-          RoleCode.HOD,
-          RoleCode.AUDITOR,
-        ],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {
         id: 'reports',
         label: 'Reports & Exports',
         href: '/reports',
         icon: FileSpreadsheet,
-        allowedRoles: [
-          RoleCode.SUPER_ADMIN,
-          RoleCode.COLLEGE_ADMIN,
-          RoleCode.HOD,
-          RoleCode.DEPARTMENT_COORDINATOR,
-          RoleCode.AUDITOR,
-        ],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
     ],
   },
@@ -190,7 +145,7 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'Audit & Security',
         href: '/audit',
         icon: ShieldCheck,
-        allowedRoles: [RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN, RoleCode.AUDITOR],
+        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
       },
       {
         id: 'profile',
@@ -216,13 +171,8 @@ export function filterNavigationForRoles(roles: readonly RoleCode[]): NavSection
 }
 
 const ROLE_LABELS: Record<RoleCode, string> = {
-  [RoleCode.SUPER_ADMIN]: 'Super Admin',
-  [RoleCode.COLLEGE_ADMIN]: 'College Admin',
-  [RoleCode.HOD]: 'Head of Department',
   [RoleCode.DEPARTMENT_COORDINATOR]: 'Department Coordinator',
-  [RoleCode.FACULTY]: 'Faculty',
   [RoleCode.STUDENT]: 'Student',
-  [RoleCode.AUDITOR]: 'Auditor',
 };
 
 export function formatRoleLabel(role: RoleCode): string {
