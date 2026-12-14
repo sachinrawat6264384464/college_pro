@@ -320,4 +320,81 @@ describe('Achievements & Certificates Screens', () => {
       ).toBe(true);
     });
   });
+
+  it('shows waiting for coordinator approval status when achievement is SUBMITTED', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/achievement-categories')) {
+        return jsonResponse([], { page: 1, limit: 50, total: 0, totalPages: 1 });
+      }
+      if (url.endsWith('/submissions/sub-pending')) {
+        return jsonResponse({
+          id: 'sub-pending',
+          eventName: 'IEEE Tech Symposium',
+          organizerName: 'IEEE Student Branch',
+          level: AchievementLevel.NATIONAL,
+          achievementDate: '2026-11-02T00:00:00.000Z',
+          positionOrAward: 'Participant',
+          description: 'Presented paper.',
+          status: SubmissionStatus.SUBMITTED,
+          isLate: false,
+          submissionVersion: 1,
+          submittedAt: new Date().toISOString(),
+          lastReviewedAt: null,
+          createdAt: new Date().toISOString(),
+          student: {
+            id: 'stu-1',
+            enrollmentNumber: '2026CSE001',
+            user: { id: 'u-stu', fullName: 'Aarav Sharma', email: 'aarav@college.edu' },
+          },
+          category: {
+            id: 'cat-1',
+            code: 'HACK',
+            name: 'Hackathon',
+            requiresCertificate: true,
+            maxPoints: 100,
+          },
+          semester: {
+            id: 'sem-1',
+            number: 1,
+            name: 'Odd Semester 2026',
+            status: SemesterStatus.ACTIVE,
+            submissionDeadline: '2026-12-28T00:00:00.000Z',
+            allowLateSubmissions: true,
+            lateSubmissionUntil: '2026-12-31T00:00:00.000Z',
+          },
+          enrollment: {
+            id: 'enr-1',
+            branch: {
+              id: 'b-1',
+              code: 'CSE',
+              name: 'Computer Science',
+              program: {
+                id: 'p-1',
+                code: 'BTECH',
+                name: 'B.Tech',
+                department: { id: 'd-1', code: 'CSE', name: 'CSE Dept' },
+              },
+            },
+            academicYear: { id: 'ay-1', label: '2026-2027' },
+            section: { id: 's-1', name: 'A' },
+          },
+          _count: { certificates: 1, reviews: 0 },
+          achievement: null,
+          certificates: [],
+          reviews: [],
+          statusHistory: [],
+        });
+      }
+      return jsonResponse({});
+    });
+
+    setActor(RoleCode.STUDENT, 'u-stu');
+    renderWithQuery(<SubmissionDetailView submissionId="sub-pending" />);
+
+    expect(
+      await screen.findByText('Pending — Waiting for Coordinator Approval'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Pending • Waiting for Coordinator Approval')).toBeInTheDocument();
+  });
 });

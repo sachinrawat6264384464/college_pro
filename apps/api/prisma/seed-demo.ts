@@ -11,6 +11,68 @@ import {
 
 const prisma = new PrismaClient();
 
+const COORDINATOR_SEED_ACCOUNTS: Array<{
+  email: string;
+  fullName: string;
+  departmentCode: string;
+  departmentName: string;
+}> = [
+  {
+    email: 'coordinator.cse@college.edu',
+    fullName: 'Prof. Vikram Menon',
+    departmentCode: 'CSE',
+    departmentName: 'Computer Science & Engineering',
+  },
+  {
+    email: 'coordinator.it@college.edu',
+    fullName: 'Prof. Ananya Nair',
+    departmentCode: 'IT',
+    departmentName: 'Information Technology',
+  },
+  {
+    email: 'coordinator.ece@college.edu',
+    fullName: 'Dr. Rajesh Kulkarni',
+    departmentCode: 'ECE',
+    departmentName: 'Electronics & Communication Engineering',
+  },
+  {
+    email: 'coordinator.ds@college.edu',
+    fullName: 'Prof. Neha Deshmukh',
+    departmentCode: 'DS',
+    departmentName: 'Data Science & Analytics',
+  },
+  {
+    email: 'coordinator.ai@college.edu',
+    fullName: 'Dr. Karthik Iyer',
+    departmentCode: 'AIML',
+    departmentName: 'Artificial Intelligence & Machine Learning',
+  },
+  {
+    email: 'coordinator.mech@college.edu',
+    fullName: 'Prof. Suresh Patel',
+    departmentCode: 'MECH',
+    departmentName: 'Mechanical Engineering',
+  },
+  {
+    email: 'coordinator.civil@college.edu',
+    fullName: 'Dr. Meera Joshi',
+    departmentCode: 'CIVIL',
+    departmentName: 'Civil Engineering',
+  },
+  {
+    email: 'coordinator.eee@college.edu',
+    fullName: 'Prof. Arvind Verma',
+    departmentCode: 'EEE',
+    departmentName: 'Electrical & Electronics Engineering',
+  },
+  {
+    email: 'coordinator.mca@college.edu',
+    fullName: 'Dr. Priya Chatterjee',
+    departmentCode: 'MCA',
+    departmentName: 'Master of Computer Applications',
+  },
+];
+
 const ROLE_USERS: Array<{
   role: RoleCode;
   email: string;
@@ -18,14 +80,14 @@ const ROLE_USERS: Array<{
   roleTitle: string;
   roleDescription: string;
 }> = [
-  {
+  ...COORDINATOR_SEED_ACCOUNTS.map((coord) => ({
     role: RoleCode.DEPARTMENT_COORDINATOR,
-    email: 'coordinator.cse@college.edu',
-    fullName: 'Prof. Vikram Menon',
+    email: coord.email,
+    fullName: coord.fullName,
     roleTitle: 'Department Coordinator',
     roleDescription:
       'Full institutional management, user & department administration, student review, reporting, and audit oversight',
-  },
+  })),
   {
     role: RoleCode.STUDENT,
     email: 'student@college.edu',
@@ -47,7 +109,25 @@ async function main(): Promise<void> {
     );
   }
 
-  const passwordHash = await argon2.hash(demoPassword, { type: argon2.argon2id });
+  let customPasswords: Record<string, string> = {};
+  const rawCustomPasswords = process.env.DEMO_COORDINATOR_PASSWORDS_JSON?.trim();
+  if (rawCustomPasswords) {
+    const parsed = JSON.parse(rawCustomPasswords) as unknown;
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error('DEMO_COORDINATOR_PASSWORDS_JSON must be a JSON object mapping email to password.');
+    }
+    customPasswords = parsed as Record<string, string>;
+  }
+
+  const defaultPasswordHash = await argon2.hash(demoPassword, { type: argon2.argon2id });
+  const hashForEmail = async (email: string): Promise<string> => {
+    const override = customPasswords[email];
+    if (!override) return defaultPasswordHash;
+    if (override.length < 8) {
+      throw new Error(`Password override for ${email} must be at least 8 characters.`);
+    }
+    return argon2.hash(override, { type: argon2.argon2id });
+  };
 
   const roleMap = new Map<RoleCode, string>();
   for (const item of ROLE_USERS) {
@@ -89,15 +169,16 @@ async function main(): Promise<void> {
     },
   });
 
-  const userMap = new Map<RoleCode, string>();
+  const userMap = new Map<string, string>();
   for (const item of ROLE_USERS) {
+    const userHash = await hashForEmail(item.email);
     const user = await prisma.user.upsert({
       where: {
         institutionId_email: { institutionId: institution.id, email: item.email },
       },
       update: {
         fullName: item.fullName,
-        passwordHash,
+        passwordHash: userHash,
         isActive: true,
         deletedAt: null,
       },
@@ -105,11 +186,11 @@ async function main(): Promise<void> {
         institutionId: institution.id,
         email: item.email,
         fullName: item.fullName,
-        passwordHash,
+        passwordHash: userHash,
         isActive: true,
       },
     });
-    userMap.set(item.role, user.id);
+    userMap.set(item.email, user.id);
 
     const roleId = roleMap.get(item.role)!;
     await prisma.userRole.upsert({
@@ -124,36 +205,30 @@ async function main(): Promise<void> {
     });
   }
 
-  const coordinatorUserId = userMap.get(RoleCode.DEPARTMENT_COORDINATOR)!;
-  const studentUserId = userMap.get(RoleCode.STUDENT)!;
+  const coordinatorUserId = userMap.get('coordinator.cse@college.edu')!;
+  const studentUserId = userMap.get('student@college.edu')!;
 
-  const cseDept = await prisma.department.upsert({
-    where: {
-      institutionId_code: { institutionId: institution.id, code: 'CSE' },
-    },
-    update: { name: 'Computer Science & Engineering', isActive: true },
-    create: {
-      institutionId: institution.id,
-      campusId: campus.id,
-      code: 'CSE',
-      name: 'Computer Science & Engineering',
-      isActive: true,
-    },
-  });
+  const departmentMap = new Map<string, { id: string }>();
+  for (const coord of COORDINATOR_SEED_ACCOUNTS) {
+    const coordId = userMap.get(coord.email)!;
+    const dept = await prisma.department.upsert({
+      where: {
+        institutionId_code: { institutionId: institution.id, code: coord.departmentCode },
+      },
+      update: { name: coord.departmentName, hodUserId: coordId, isActive: true },
+      create: {
+        institutionId: institution.id,
+        campusId: campus.id,
+        code: coord.departmentCode,
+        name: coord.departmentName,
+        hodUserId: coordId,
+        isActive: true,
+      },
+    });
+    departmentMap.set(coord.departmentCode, { id: dept.id });
+  }
 
-  await prisma.department.upsert({
-    where: {
-      institutionId_code: { institutionId: institution.id, code: 'ECE' },
-    },
-    update: { name: 'Electronics & Communication Engineering', isActive: true },
-    create: {
-      institutionId: institution.id,
-      campusId: campus.id,
-      code: 'ECE',
-      name: 'Electronics & Communication Engineering',
-      isActive: true,
-    },
-  });
+  const cseDept = departmentMap.get('CSE')!;
 
   const btechProg = await prisma.program.upsert({
     where: {
@@ -272,6 +347,31 @@ async function main(): Promise<void> {
         isActive: true,
       },
     });
+  }
+
+  for (const coord of COORDINATOR_SEED_ACCOUNTS.slice(1)) {
+    const coordId = userMap.get(coord.email)!;
+    const dept = departmentMap.get(coord.departmentCode)!;
+    const existingDeptAssignment = await prisma.coordinatorAssignment.findFirst({
+      where: {
+        institutionId: institution.id,
+        coordinatorUserId: coordId,
+        departmentId: dept.id,
+        deletedAt: null,
+      },
+    });
+    if (!existingDeptAssignment) {
+      await prisma.coordinatorAssignment.create({
+        data: {
+          institutionId: institution.id,
+          coordinatorUserId: coordId,
+          departmentId: dept.id,
+          academicYearId: academicYear.id,
+          assignedBy: coordinatorUserId,
+          isActive: true,
+        },
+      });
+    }
   }
 
   const studentProfile = await prisma.studentProfile.upsert({

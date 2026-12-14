@@ -1017,6 +1017,7 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await submitBtn.click();
 
     await page.getByRole('button', { name: 'Submit Now' }).click();
+    await expect(page.getByText('Pending — Waiting for Coordinator Approval')).toBeVisible();
     await expect(page.getByText('SUBMITTED').first()).toBeVisible();
   });
 

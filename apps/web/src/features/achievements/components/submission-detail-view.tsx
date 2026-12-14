@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AchievementLevel, RoleCode, SemesterStatus, SubmissionStatus } from '@cms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, ArrowLeft, Edit3, Send, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Clock3, Edit3, Send, Trash2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { PageHeader } from '@/components/common/page-header';
@@ -139,6 +139,26 @@ export function SubmissionDetailView({ submissionId }: { submissionId: string })
           </>
         }
       />
+
+      {sub.status === SubmissionStatus.SUBMITTED ||
+      sub.status === SubmissionStatus.UNDER_REVIEW ? (
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-lg border border-info/40 bg-info/10 p-4 text-sm"
+        >
+          <Clock3 className="mt-0.5 h-5 w-5 shrink-0 text-info" aria-hidden="true" />
+          <div className="space-y-1">
+            <p className="font-semibold text-foreground">
+              Pending — Waiting for Coordinator Approval
+            </p>
+            <p className="text-muted-foreground">
+              {sub.status === SubmissionStatus.SUBMITTED
+                ? 'Your achievement event has been submitted and is currently pending coordinator review and approval.'
+                : 'A department coordinator is currently reviewing your submission. You will be notified once a decision is finalized.'}
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {sub.status === SubmissionStatus.CHANGES_REQUESTED && latestReview?.remarks ? (
         <div

@@ -85,6 +85,7 @@ export function StudentDashboard({ userId, fullName }: { userId: string; fullNam
         <StatCard
           label="Pending Review"
           value={pendingCount}
+          helper="Waiting for coordinator approval"
           icon={<Clock3 className="h-4 w-4" />}
         />
         <StatCard

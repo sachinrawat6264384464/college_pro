@@ -6,8 +6,14 @@ const SUBMISSION_BADGE_MAP: Record<
   { label: string; variant: BadgeProps['variant'] }
 > = {
   [SubmissionStatus.DRAFT]: { label: 'Draft', variant: 'secondary' },
-  [SubmissionStatus.SUBMITTED]: { label: 'Submitted', variant: 'info' },
-  [SubmissionStatus.UNDER_REVIEW]: { label: 'Under Review', variant: 'warning' },
+  [SubmissionStatus.SUBMITTED]: {
+    label: 'Pending • Waiting for Coordinator Approval',
+    variant: 'info',
+  },
+  [SubmissionStatus.UNDER_REVIEW]: {
+    label: 'Under Review • Waiting for Coordinator Approval',
+    variant: 'warning',
+  },
   [SubmissionStatus.APPROVED]: { label: 'Approved', variant: 'success' },
   [SubmissionStatus.REJECTED]: { label: 'Rejected', variant: 'destructive' },
   [SubmissionStatus.CHANGES_REQUESTED]: { label: 'Changes Requested', variant: 'warning' },

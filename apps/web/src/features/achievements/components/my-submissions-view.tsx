@@ -247,11 +247,16 @@ export function MySubmissionsView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Statuses</SelectItem>
-                {Object.values(SubmissionStatus).map((st) => (
-                  <SelectItem key={st} value={st}>
-                    {st}
-                  </SelectItem>
-                ))}
+                <SelectItem value={SubmissionStatus.DRAFT}>Draft</SelectItem>
+                <SelectItem value={SubmissionStatus.SUBMITTED}>
+                  Pending (Waiting for Coordinator Approval)
+                </SelectItem>
+                <SelectItem value={SubmissionStatus.UNDER_REVIEW}>
+                  Under Review (Waiting for Approval)
+                </SelectItem>
+                <SelectItem value={SubmissionStatus.CHANGES_REQUESTED}>Changes Requested</SelectItem>
+                <SelectItem value={SubmissionStatus.APPROVED}>Approved</SelectItem>
+                <SelectItem value={SubmissionStatus.REJECTED}>Rejected</SelectItem>
               </SelectContent>
             </Select>
 
