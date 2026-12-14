@@ -25,10 +25,12 @@ describe('Reports & Exports (e2e)', () => {
   const sem1Id = '77777777-7777-4777-8777-777777777771';
   const catId = '88888888-8888-4888-8888-888888888881';
 
+  const adminId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1';
   const coordCsAId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3';
   const studentId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6';
 
   const users = [
+    { id: adminId, institutionId: instId, email: 'admin@college.edu', fullName: 'Admin', roles: [RoleCode.ADMIN] },
     { id: coordCsAId, institutionId: instId, email: 'coord@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] },
     { id: studentId, institutionId: instId, email: 'student@college.edu', fullName: 'Student', roles: [RoleCode.STUDENT] },
   ];
@@ -267,10 +269,11 @@ describe('Reports & Exports (e2e)', () => {
     securityEvents.length = 0;
   });
 
-  it('enforces RBAC on reports read and export (Student denied 403, Department Coordinator allowed institution-wide)', async () => {
-    const [stuToken, coordToken] = await Promise.all([
+  it('enforces RBAC on reports read and export (Student denied 403, Admin global, Coordinator scoped)', async () => {
+    const [stuToken, coordToken, adminToken] = await Promise.all([
       tokenFor(studentId),
       tokenFor(coordCsAId),
+      tokenFor(adminId),
     ]);
 
     await request(app.getHttpServer())
@@ -284,15 +287,22 @@ describe('Reports & Exports (e2e)', () => {
       .send({ reportType: ReportType.DEPARTMENTS, format: ReportFormat.CSV })
       .expect(403);
 
+    const adminRead = await request(app.getHttpServer())
+      .get('/api/v1/reports/departments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(adminRead.body.data.items).toHaveLength(2);
+
     const coordRead = await request(app.getHttpServer())
       .get('/api/v1/reports/departments')
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(coordRead.body.data.items).toHaveLength(2);
+    expect(coordRead.body.data.items).toHaveLength(1);
+    expect(coordRead.body.data.items[0].departmentCode).toBe('CSE');
   });
 
-  it('allows Department Coordinator to query all sections & departments within institution', async () => {
-    const coordToken = await tokenFor(coordCsAId);
+  it('isolates Department Coordinator strictly to assigned department & section while allowing Admin global queries', async () => {
+    const [coordToken, adminToken] = await Promise.all([tokenFor(coordCsAId), tokenFor(adminId)]);
 
     const cseOk = await request(app.getHttpServer())
       .get(`/api/v1/reports/departments?departmentId=${deptCsId}`)
@@ -303,11 +313,21 @@ describe('Reports & Exports (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/reports/departments?departmentId=${deptEceId}`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(200);
+      .expect(403);
 
     await request(app.getHttpServer())
       .get(`/api/v1/reports/students?sectionId=${secCsBId}`)
       .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/reports/departments?departmentId=${deptEceId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/reports/students?sectionId=${secCsBId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
   });
 

@@ -5,7 +5,7 @@ import { AuditLogsView } from '@/features/audit/components/audit-logs-view';
 export default function AuditPage() {
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN]}
     >
       <AuditLogsView />
     </ProtectedRoute>

@@ -81,7 +81,7 @@ export function AdminDashboard({
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow={isSuperAdmin ? 'Department Coordinator Workspace' : 'Coordinator Workspace'}
+        eyebrow={isSuperAdmin ? 'Administrator Workspace' : 'Workspace'}
         title={`Welcome, ${fullName}`}
         description="Institution-wide governance, structure, user administration, student review, and compliance monitoring."
         actions={
@@ -341,5 +341,5 @@ export function AdminDashboard({
 }
 
 export function isSuperAdminRole(roles: readonly RoleCode[]): boolean {
-  return roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+  return roles.includes(RoleCode.ADMIN);
 }

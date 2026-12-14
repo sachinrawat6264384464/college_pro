@@ -231,8 +231,17 @@ describe('Notifications, Preferences & Announcements Screens', () => {
       return jsonResponse({});
     });
 
-    // Coordinator can manage both Institution-Wide and department announcements
+    // Coordinator sees read-only announcements view (cannot create or manage announcements)
     setActor(RoleCode.DEPARTMENT_COORDINATOR, 'coord-1');
+    const { unmount: unmountCoord } = renderWithQuery(<AnnouncementsView />);
+    await waitFor(() => {
+      expect(screen.getByText('Announcements')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('button', { name: 'New Announcement' })).not.toBeInTheDocument();
+    unmountCoord();
+
+    // Admin can manage both Institution-Wide and department announcements
+    setActor(RoleCode.ADMIN, 'admin-1');
     const { unmount } = renderWithQuery(<AnnouncementsView />);
     await user.click(await screen.findByRole('button', { name: 'New Announcement' }));
 

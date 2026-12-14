@@ -32,14 +32,14 @@ import { PermissionCode } from '../src/modules/authorization/rbac-policy';
 @UseGuards(ScopeGuard)
 class AuthzTestHarnessController {
   @Get('institution-admin')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
   getInstitutionAdminOnly() {
     return { scope: 'institution' };
   }
 
   @Post('departments/:departmentId/manage')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @CheckScope({ accessType: 'WRITE' })
   manageDepartment(@Param('departmentId') departmentId: string) {
@@ -131,6 +131,14 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
   const secMechAId = '45454545-4545-4454-8454-454545454545';
 
   const usersMap = new Map<string, { id: string; email: string; roles: RoleCode[] }>([
+    [
+      'admin-1',
+      {
+        id: 'admin-1',
+        email: 'admin@college.edu',
+        roles: [RoleCode.ADMIN],
+      },
+    ],
     [
       'coord-cs-a',
       {
@@ -336,13 +344,14 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
     securityEvents.length = 0;
   });
 
-  it('rejects unauthenticated requests with 401 and blocks Student vertical escalation with 403', async () => {
+  it('rejects unauthenticated requests with 401 and blocks Student/Coordinator escalation with 403', async () => {
     await request(app.getHttpServer()).get('/api/v1/test-authz/institution-admin').expect(401);
 
     const stuToken = await tokenFor('stu-1');
     const coordToken = await tokenFor('coord-cs-a');
+    const adminToken = await tokenFor('admin-1');
 
-    // Student cannot access Coordinator institutional management
+    // Student & Coordinator cannot access Admin-only institutional management
     await request(app.getHttpServer())
       .get('/api/v1/test-authz/institution-admin')
       .set('Authorization', `Bearer ${stuToken}`)
@@ -351,16 +360,28 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
     await request(app.getHttpServer())
       .get('/api/v1/test-authz/institution-admin')
       .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-authz/institution-admin')
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
   });
 
-  it('grants Department Coordinator institution-wide read, manage, and review access', async () => {
+  it('grants Admin global access and isolates Department Coordinator strictly to assigned scope', async () => {
+    const adminToken = await tokenFor('admin-1');
     const coordToken = await tokenFor('coord-cs-a');
 
     await request(app.getHttpServer())
       .post(`/api/v1/test-authz/departments/${deptCsId}/manage`)
-      .set('Authorization', `Bearer ${coordToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(201);
+
+    // Coordinator cannot manage departments or access unassigned sections/students
+    await request(app.getHttpServer())
+      .post(`/api/v1/test-authz/departments/${deptCsId}/manage`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
 
     await request(app.getHttpServer())
       .get(`/api/v1/test-authz/sections/${secCsAId}/students`)
@@ -370,17 +391,27 @@ describe('Authorization: RolesGuard & ScopeGuard (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/test-authz/sections/${secMechAId}/students`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(200);
+      .expect(403);
 
     await request(app.getHttpServer())
-      .post(`/api/v1/test-authz/sections/${secCsBId}/review`)
+      .post(`/api/v1/test-authz/sections/${secCsAId}/review`)
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(201);
 
     await request(app.getHttpServer())
-      .get('/api/v1/test-authz/students/prof-stu-2')
+      .post(`/api/v1/test-authz/sections/${secCsBId}/review`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-authz/students/prof-stu-1')
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/test-authz/students/prof-stu-2')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
   });
 
   it('enforces Student self-only isolation (anti-IDOR) and blocks admin/review endpoints', async () => {

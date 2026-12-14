@@ -11,7 +11,7 @@ export default async function ReviewDetailPage({
 
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR]}
     >
       <ReviewDetailView submissionId={id} />
     </ProtectedRoute>

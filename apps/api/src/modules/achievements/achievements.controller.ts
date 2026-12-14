@@ -59,7 +59,7 @@ export class AchievementsController {
   }
 
   @Post('achievement-categories')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create an achievement category' })
   async createCategory(
@@ -71,7 +71,7 @@ export class AchievementsController {
   }
 
   @Patch('achievement-categories/:id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update an achievement category' })
   async updateCategory(
@@ -84,7 +84,7 @@ export class AchievementsController {
   }
 
   @Delete('achievement-categories/:id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Archive an achievement category' })
   async archiveCategory(
@@ -111,7 +111,7 @@ export class AchievementsController {
   }
 
   @Post('achievements')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create an institutional achievement catalog event' })
   async createAchievement(
@@ -142,7 +142,7 @@ export class AchievementsController {
 
   @Get('submissions')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACHIEVEMENTS_READ)
   @CheckScope({
     accessType: 'READ',

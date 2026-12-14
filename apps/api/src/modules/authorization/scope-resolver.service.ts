@@ -24,7 +24,7 @@ export class ScopeResolverService {
 
   async resolveForUser(user: AuthenticatedUser): Promise<ResolvedAccessScope> {
     const roles = user.roles ?? [];
-    const isGlobalWrite = roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+    const isGlobalWrite = roles.includes(RoleCode.ADMIN);
     const isGlobalRead = isGlobalWrite;
 
     const now = new Date();

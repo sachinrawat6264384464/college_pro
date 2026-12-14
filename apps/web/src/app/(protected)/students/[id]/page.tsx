@@ -11,7 +11,7 @@ export default async function StudentDetailPage({
 
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR]}
     >
       <StudentDetailView studentId={id} />
     </ProtectedRoute>

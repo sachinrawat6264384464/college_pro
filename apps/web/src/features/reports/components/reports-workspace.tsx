@@ -68,7 +68,7 @@ import { getFriendlyErrorMessage } from '@/lib/api-error';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
 
-const EXPORT_ALLOWED_ROLES: readonly RoleCode[] = [RoleCode.DEPARTMENT_COORDINATOR];
+const EXPORT_ALLOWED_ROLES: readonly RoleCode[] = [RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR];
 
 interface ReportDefinitionMeta {
   type: ReportType;

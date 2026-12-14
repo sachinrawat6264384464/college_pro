@@ -15,6 +15,7 @@ import {
   sha256Hex,
 } from '../auth/utils/auth-crypto.util';
 import { MailService } from '../mail/mail.service';
+import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { parseBulkStudentFile } from './bulk-import.parser';
 import type { BulkImportCommitOptionsDto } from './dto/students.dto';
 
@@ -67,6 +68,7 @@ export class BulkImportService {
     institutionId: string,
     fileBuffer: Buffer,
     filename: string,
+    scope?: ResolvedAccessScope,
   ): Promise<BulkImportPreviewResult> {
     const parsedRows = await parseBulkStudentFile(fileBuffer, filename);
 
@@ -74,7 +76,11 @@ export class BulkImportService {
       await Promise.all([
         this.prisma.branch.findMany({
           where: { institutionId, deletedAt: null },
-          select: { id: true, code: true },
+          select: {
+            id: true,
+            code: true,
+            program: { select: { departmentId: true } },
+          },
         }),
         this.prisma.academicYear.findMany({
           where: { institutionId, deletedAt: null },
@@ -221,6 +227,24 @@ export class BulkImportService {
         });
       }
 
+      if (scope && !scope.isGlobalWrite && branch && year && section) {
+        const deptId = (branch as { program?: { departmentId: string } }).program?.departmentId;
+        const inScope = scope.coordinatorAssignments.some((rule) => {
+          if (deptId && rule.departmentId !== deptId) return false;
+          if (rule.branchId && rule.branchId !== branch.id) return false;
+          if (rule.academicYearId && rule.academicYearId !== year.id) return false;
+          if (rule.sectionId && rule.sectionId !== section.id) return false;
+          return true;
+        });
+        if (!inScope) {
+          rowErrors.push({
+            rowNumber: row.rowNumber,
+            field: 'branchCode',
+            message: `Target "${academicYearLabel} / ${branchCode} / Sec ${sectionName}" is outside your assigned coordinator class scope`,
+          });
+        }
+      }
+
       if (enrollmentNumber.length >= 3) seenEnrollments.add(enrollmentNumber);
       if (EMAIL_REGEX.test(email)) seenEmails.add(email);
 
@@ -269,8 +293,9 @@ export class BulkImportService {
     filename: string,
     options: BulkImportCommitOptionsDto,
     meta: RequestClientMeta,
+    scope?: ResolvedAccessScope,
   ) {
-    const preview = await this.preview(actor.institutionId, fileBuffer, filename);
+    const preview = await this.preview(actor.institutionId, fileBuffer, filename, scope);
 
     if (!preview.canCommit || preview.errorCount > 0) {
       throw new UnprocessableEntityException({

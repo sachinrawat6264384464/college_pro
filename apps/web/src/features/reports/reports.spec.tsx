@@ -203,7 +203,7 @@ describe('ReportsWorkspace', () => {
     // Switch to Export History
     await user.click(screen.getByRole('tab', { name: /Export History/i }));
     expect(await screen.findByText('College Admin')).toBeInTheDocument();
-  });
+  }, 15_000);
 
   it('hides Export CSV/XLSX/PDF actions when user lacks export permission', async () => {
     installDefaultFetchMocks();

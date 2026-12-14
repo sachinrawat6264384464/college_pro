@@ -48,8 +48,8 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function CoordinatorsManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
-  const canViewWorkload = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const canManage = hasAnyRole(actor, [RoleCode.ADMIN]);
+  const canViewWorkload = hasAnyRole(actor, [RoleCode.ADMIN]);
 
   const [page, setPage] = useState(1);
   const [departmentFilter, setDepartmentFilter] = useState('ALL');

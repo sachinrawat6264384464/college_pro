@@ -5,7 +5,7 @@ import { CoordinatorsManager } from '@/features/core/components/coordinators-man
 export default function CoordinatorsPage() {
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN]}
     >
       <CoordinatorsManager />
     </ProtectedRoute>

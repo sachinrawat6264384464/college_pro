@@ -13,6 +13,7 @@ datasource db {
 // ============================================================================
 
 enum RoleCode {
+  ADMIN
   DEPARTMENT_COORDINATOR
   STUDENT
 }

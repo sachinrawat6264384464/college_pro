@@ -1037,8 +1037,9 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
 
     await page.goto('/dashboard');
     await expect(page.getByText('Department Coordinator Workspace')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open Queue' })).toBeVisible();
-    await expect(page.getByText(/Aarav Sharma/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Review Pending Queue' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Manage / Add Students' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Aarav Sharma' })).toBeVisible();
 
     await page.goto('/reviews');
     await expect(page.getByRole('heading', { name: 'Review Queue' })).toBeVisible();
@@ -1111,7 +1112,7 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await expect.poll(() => mock.getBulkCommitCount()).toBe(1);
   });
 
-  test('enforces mobile responsiveness without document horizontal overflow and opens Coordinator announcement studio', async ({
+  test('enforces mobile responsiveness without document horizontal overflow, hides Admin links from Coordinator, and opens Admin announcement studio', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1134,13 +1135,15 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     );
     expect(dashboardOverflow).toBe(false);
 
-    // Open mobile drawer and navigate to Announcements (and verify Coordinator sees User Directory & Departments in nav)
+    // Open mobile drawer and verify Coordinator does NOT see Admin-only links
     await page.getByRole('button', { name: 'Open navigation menu' }).click();
     const drawer = page.getByRole('dialog');
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole('link', { name: 'User Directory' })).toBeVisible();
-    await expect(drawer.getByRole('link', { name: 'Departments' })).toBeVisible();
-    await expect(drawer.getByRole('link', { name: 'Audit & Security' })).toBeVisible();
+    await expect(drawer.getByRole('link', { name: 'User Directory' })).toHaveCount(0);
+    await expect(drawer.getByRole('link', { name: 'Departments' })).toHaveCount(0);
+    await expect(drawer.getByRole('link', { name: 'Coordinators' })).toHaveCount(0);
+    await expect(drawer.getByRole('link', { name: 'Audit & Security' })).toHaveCount(0);
+    await expect(drawer.getByRole('link', { name: 'Students' })).toBeVisible();
     await drawer.getByRole('link', { name: 'Announcements' }).click();
 
     await expect(page).toHaveURL(/\/announcements$/);
@@ -1148,8 +1151,21 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(announcementsOverflow).toBe(false);
+    await expect(page.getByRole('button', { name: /New Announcement/i })).toHaveCount(0);
 
-    // Coordinator studio supports both Institution-Wide and Department-scoped announcements
+    // Admin sees full institutional drawer & announcement creation studio
+    await setupMockApi(page, {
+      initialUser: {
+        id: 'u-admin',
+        institutionId: INSTITUTION.id,
+        email: 'admin@college.edu',
+        fullName: 'Institution Admin',
+        roles: [RoleCode.ADMIN],
+        institution: INSTITUTION,
+      },
+    });
+
+    await page.goto('/announcements');
     await page.getByRole('tab', { name: /Manage/i }).click();
     await page.getByRole('button', { name: /New Announcement/i }).click();
     const annDialog = page.getByRole('dialog');

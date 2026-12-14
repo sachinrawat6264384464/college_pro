@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RoleCode, StudentStatus } from '@cms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -32,6 +32,7 @@ import type { StudentRecord } from '@/features/core/api';
 import {
   useAcademicYearsQuery,
   useBranchesQuery,
+  useCoordinatorAssignmentsQuery,
   useDepartmentsQuery,
   useSectionsQuery,
   useSemestersQuery,
@@ -44,13 +45,17 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function StudentsManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const isAdmin = hasAnyRole(actor, [RoleCode.ADMIN]);
+  const isCoordinatorOnly =
+    !isAdmin && hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const canManage = hasAnyRole(actor, [RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR]);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
+  const [semesterFilter, setSemesterFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'createdAt' | 'enrollmentNumber' | 'admissionYear'>(
     'createdAt',
@@ -64,6 +69,7 @@ export function StudentsManager() {
     search: search.trim() || undefined,
     departmentId: departmentFilter !== 'ALL' ? departmentFilter : undefined,
     branchId: branchFilter !== 'ALL' ? branchFilter : undefined,
+    semesterId: semesterFilter !== 'ALL' ? semesterFilter : undefined,
     status: statusFilter !== 'ALL' ? (statusFilter as StudentStatus) : undefined,
     sortBy,
     sortOrder,
@@ -74,7 +80,31 @@ export function StudentsManager() {
   const yearsQuery = useAcademicYearsQuery({ limit: 50 });
   const sectionsQuery = useSectionsQuery({ limit: 100 });
   const semestersQuery = useSemestersQuery({ limit: 50 });
+  const myAssignmentsQuery = useCoordinatorAssignmentsQuery(
+    { isActive: true, limit: 20 },
+    isCoordinatorOnly,
+  );
   const mutations = useStudentMutations();
+
+  const myAssignments = useMemo(
+    () => (Array.isArray(myAssignmentsQuery.data?.items) ? myAssignmentsQuery.data.items : []),
+    [myAssignmentsQuery.data],
+  );
+  const assignedBranchIds = useMemo(
+    () => new Set(myAssignments.map((a) => a.branch?.id).filter((id): id is string => Boolean(id))),
+    [myAssignments],
+  );
+  const assignedYearIds = useMemo(
+    () =>
+      new Set(
+        myAssignments.map((a) => a.academicYear?.id).filter((id): id is string => Boolean(id)),
+      ),
+    [myAssignments],
+  );
+  const assignedSectionIds = useMemo(
+    () => new Set(myAssignments.map((a) => a.section?.id).filter((id): id is string => Boolean(id))),
+    [myAssignments],
+  );
 
   const createForm = useForm<CreateStudentFormValues>({
     resolver: zodResolver(createStudentSchema),
@@ -98,12 +128,49 @@ export function StudentsManager() {
   const watchBranch = createForm.watch('branchId');
   const watchYear = createForm.watch('academicYearId');
 
-  const availableSections = (sectionsQuery.data?.items ?? []).filter(
-    (s) => (!watchBranch || s.branch.id === watchBranch) && (!watchYear || s.academicYear.id === watchYear),
+  const scopedBranches = useMemo(() => {
+    const all = Array.isArray(branchesQuery.data?.items) ? branchesQuery.data.items : [];
+    if (!isCoordinatorOnly || assignedBranchIds.size === 0) return all;
+    return all.filter((b) => assignedBranchIds.has(b.id));
+  }, [assignedBranchIds, branchesQuery.data, isCoordinatorOnly]);
+
+  const scopedYears = useMemo(() => {
+    const all = Array.isArray(yearsQuery.data?.items) ? yearsQuery.data.items : [];
+    if (!isCoordinatorOnly || assignedYearIds.size === 0) return all;
+    return all.filter((y) => assignedYearIds.has(y.id));
+  }, [assignedYearIds, isCoordinatorOnly, yearsQuery.data]);
+
+  const availableSections = (
+    Array.isArray(sectionsQuery.data?.items) ? sectionsQuery.data.items : []
+  ).filter(
+    (s) =>
+      (!watchBranch || s.branch.id === watchBranch) &&
+      (!watchYear || s.academicYear.id === watchYear) &&
+      (!isCoordinatorOnly || assignedSectionIds.size === 0 || assignedSectionIds.has(s.id)),
   );
-  const availableSemesters = (semestersQuery.data?.items ?? []).filter(
-    (s) => !watchYear || s.academicYear.id === watchYear,
+  const availableSemesters = (
+    Array.isArray(semestersQuery.data?.items) ? semestersQuery.data.items : []
+  ).filter(
+    (s) =>
+      (!watchYear || s.academicYear.id === watchYear) &&
+      (!isCoordinatorOnly || assignedYearIds.size === 0 || assignedYearIds.has(s.academicYear.id)),
   );
+
+  // Auto-preselect Coordinator's assigned branch, year, and section when Add Student opens
+  useEffect(() => {
+    if (!createOpen || !isCoordinatorOnly || myAssignments.length === 0) return;
+    const primary = myAssignments[0];
+    if (!primary) return;
+    if (!createForm.getValues('branchId') && primary.branch?.id) {
+      createForm.setValue('branchId', primary.branch.id, { shouldValidate: true });
+    }
+    if (!createForm.getValues('academicYearId') && primary.academicYear?.id) {
+      createForm.setValue('academicYearId', primary.academicYear.id, { shouldValidate: true });
+    }
+    if (!createForm.getValues('sectionId') && primary.section?.id) {
+      createForm.setValue('sectionId', primary.section.id, { shouldValidate: true });
+    }
+  }, [createForm, createOpen, isCoordinatorOnly, myAssignments]);
 
   const handleCreate = async (values: CreateStudentFormValues) => {
     await mutations.createStudent.mutateAsync({
@@ -153,6 +220,19 @@ export function StudentsManager() {
               {active.academicYear.label} • Sec {active.section.name}
             </p>
           </div>
+        );
+      },
+    },
+    {
+      key: 'semester',
+      header: 'Semester',
+      render: (r) => {
+        const active = r.enrollments.find((e) => e.status === 'ACTIVE') ?? r.enrollments[0];
+        if (!active?.semester) return <span className="text-xs text-muted-foreground">—</span>;
+        return (
+          <Badge variant="outline" className="font-medium">
+            Sem {active.semester.number} — {active.semester.name}
+          </Badge>
         );
       },
     },
@@ -220,12 +300,17 @@ export function StudentsManager() {
         }}
         searchPlaceholder="Search name, email, or enrollment #..."
         hasActiveFilters={Boolean(
-          search || departmentFilter !== 'ALL' || branchFilter !== 'ALL' || statusFilter !== 'ALL',
+          search ||
+            departmentFilter !== 'ALL' ||
+            branchFilter !== 'ALL' ||
+            semesterFilter !== 'ALL' ||
+            statusFilter !== 'ALL',
         )}
         onResetFilters={() => {
           setSearch('');
           setDepartmentFilter('ALL');
           setBranchFilter('ALL');
+          setSemesterFilter('ALL');
           setStatusFilter('ALL');
           setPage(1);
         }}
@@ -242,11 +327,13 @@ export function StudentsManager() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Departments</SelectItem>
-            {(departmentsQuery.data?.items ?? []).map((d) => (
-              <SelectItem key={d.id} value={d.id}>
-                {d.code} — {d.name}
-              </SelectItem>
-            ))}
+            {(Array.isArray(departmentsQuery.data?.items) ? departmentsQuery.data.items : []).map(
+              (d) => (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.code} — {d.name}
+                </SelectItem>
+              ),
+            )}
           </SelectContent>
         </Select>
 
@@ -262,9 +349,29 @@ export function StudentsManager() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Branches</SelectItem>
-            {(branchesQuery.data?.items ?? []).map((b) => (
+            {(Array.isArray(branchesQuery.data?.items) ? branchesQuery.data.items : []).map((b) => (
               <SelectItem key={b.id} value={b.id}>
                 {b.code}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={semesterFilter}
+          onValueChange={(v) => {
+            setSemesterFilter(v);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger aria-label="Filter by semester" className="w-[190px]">
+            <SelectValue placeholder="All semesters" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Semesters</SelectItem>
+            {availableSemesters.map((s) => (
+              <SelectItem key={s.id} value={s.id}>
+                Sem {s.number} — {s.name}
               </SelectItem>
             ))}
           </SelectContent>
@@ -334,11 +441,16 @@ export function StudentsManager() {
               </FormField>
               <FormField
                 id="stu-email"
-                label="Institutional Email"
+                label="Student Username (Email)"
                 required
                 error={createForm.formState.errors.email?.message}
               >
-                <Input id="stu-email" type="email" {...createForm.register('email')} />
+                <Input
+                  id="stu-email"
+                  type="email"
+                  placeholder="student.name@college.edu"
+                  {...createForm.register('email')}
+                />
               </FormField>
               <FormField
                 id="stu-enr"
@@ -348,7 +460,7 @@ export function StudentsManager() {
               >
                 <Input
                   id="stu-enr"
-                  placeholder="2026CSE001"
+                  placeholder="2026IT1001"
                   {...createForm.register('enrollmentNumber')}
                 />
               </FormField>
@@ -362,7 +474,7 @@ export function StudentsManager() {
               </FormField>
               <FormField
                 id="stu-pass"
-                label="Initial Password"
+                label="Student Login Password"
                 required
                 error={createForm.formState.errors.password?.message}
               >
@@ -388,7 +500,7 @@ export function StudentsManager() {
                     <SelectValue placeholder="Select branch" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(branchesQuery.data?.items ?? []).map((b) => (
+                    {scopedBranches.map((b) => (
                       <SelectItem key={b.id} value={b.id}>
                         {b.code} — {b.name}
                       </SelectItem>
@@ -414,7 +526,7 @@ export function StudentsManager() {
                     <SelectValue placeholder="Select academic year" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(yearsQuery.data?.items ?? []).map((y) => (
+                    {scopedYears.map((y) => (
                       <SelectItem key={y.id} value={y.id}>
                         {y.label}
                       </SelectItem>

@@ -487,6 +487,7 @@ export const studentsApi = {
     branchId?: string;
     academicYearId?: string;
     sectionId?: string;
+    semesterId?: string;
     status?: StudentStatus;
     sortBy?: 'createdAt' | 'enrollmentNumber' | 'admissionYear';
     sortOrder?: 'asc' | 'desc';

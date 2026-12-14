@@ -11,7 +11,6 @@ import type { AuthenticatedUser } from '../../core/auth/auth-context.interface';
 import {
   buildPaginationMeta,
   getPaginationParams,
-  PaginationQueryDto,
 } from '../../core/dto/pagination-query.dto';
 import { PrismaService } from '../../core/prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -20,6 +19,7 @@ import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { ScopeResolverService } from '../authorization/scope-resolver.service';
 import {
   CoordinatorAssignmentQueryDto,
+  CoordinatorMyStudentsQueryDto,
   CreateCoordinatorAssignmentDto,
 } from './dto/coordinators.dto';
 
@@ -262,7 +262,7 @@ export class CoordinatorsService {
     });
   }
 
-  async getMyAssignedStudents(scope: ResolvedAccessScope, query: PaginationQueryDto) {
+  async getMyAssignedStudents(scope: ResolvedAccessScope, query: CoordinatorMyStudentsQueryDto) {
     const { skip, take, page, limit, sortOrder } = getPaginationParams(query);
     const search = query.search?.trim();
     const enrollmentScopeFilter = this.scopeResolver.buildEnrollmentWhereFilter(scope);
@@ -270,6 +270,7 @@ export class CoordinatorsService {
     const where: Prisma.StudentEnrollmentWhereInput = {
       ...enrollmentScopeFilter,
       status: 'ACTIVE',
+      ...(query.semesterId ? { semesterId: query.semesterId } : {}),
       ...(search
         ? {
             student: {

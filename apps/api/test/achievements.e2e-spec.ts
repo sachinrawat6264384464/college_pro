@@ -27,6 +27,7 @@ describe('AchievementsModule (e2e)', () => {
   const semGraceId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const semClosedId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 
+  const adminUserId = '10101010-1010-4010-8010-101010101010';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
   const stuBUserId = '60606060-6060-4060-8060-606060606060';
@@ -44,6 +45,7 @@ describe('AchievementsModule (e2e)', () => {
   const catNoCertId = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1';
 
   const users = new Map<string, { id: string; email: string; fullName: string; roles: RoleCode[] }>([
+    [adminUserId, { id: adminUserId, email: 'admin@college.edu', fullName: 'Admin User', roles: [RoleCode.ADMIN] }],
     [coordCsAUserId, { id: coordCsAUserId, email: 'coord.csa@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] }],
     [stuAUserId, { id: stuAUserId, email: 'stua@college.edu', fullName: 'Student A', roles: [RoleCode.STUDENT] }],
     [stuBUserId, { id: stuBUserId, email: 'stub@college.edu', fullName: 'Student B', roles: [RoleCode.STUDENT] }],
@@ -440,9 +442,10 @@ describe('AchievementsModule (e2e)', () => {
     statusHistory = [];
   });
 
-  it('allows Department Coordinator category creation and denies Student (403)', async () => {
+  it('allows Admin category creation and denies Student and Department Coordinator (403)', async () => {
     const stuToken = await tokenFor(stuAUserId);
     const coordToken = await tokenFor(coordCsAUserId);
+    const adminToken = await tokenFor(adminUserId);
 
     await request(app.getHttpServer())
       .post('/api/v1/achievement-categories')
@@ -450,9 +453,15 @@ describe('AchievementsModule (e2e)', () => {
       .send({ code: 'SPORTS', name: 'Sports' })
       .expect(403);
 
-    const created = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post('/api/v1/achievement-categories')
       .set('Authorization', `Bearer ${coordToken}`)
+      .send({ code: 'SPORTS', name: 'Sports' })
+      .expect(403);
+
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/achievement-categories')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ code: 'SPORTS', name: 'Sports', requiresCertificate: true, maxPoints: 20 })
       .expect(201);
 
@@ -596,16 +605,30 @@ describe('AchievementsModule (e2e)', () => {
       .set('Authorization', `Bearer ${stuAToken}`)
       .expect(403);
 
-    // Department Coordinator sees all submissions across sections & departments (200)
+    const adminToken = await tokenFor(adminUserId);
+
+    // Department Coordinator sees ONLY assigned scope submission (1) and gets 403 on cross-department subMechId
     const coordList = await request(app.getHttpServer())
       .get('/api/v1/submissions')
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(coordList.body.data).toHaveLength(3);
+    expect(coordList.body.data).toHaveLength(1);
 
     await request(app.getHttpServer())
       .get(`/api/v1/submissions/${subMechId}`)
       .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    // Admin sees all submissions across sections & departments (200)
+    const adminList = await request(app.getHttpServer())
+      .get('/api/v1/submissions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(adminList.body.data).toHaveLength(3);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/submissions/${subMechId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
 
     // Coordinator cannot submit on student-only POST /submissions endpoint (403)

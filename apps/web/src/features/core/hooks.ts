@@ -302,10 +302,12 @@ export function useAcademicMutations() {
 
 export function useCoordinatorAssignmentsQuery(
   params: { page?: number; limit?: number; departmentId?: string; isActive?: boolean } = {},
+  enabled = true,
 ) {
   return useQuery({
     queryKey: CORE_QUERY_KEYS.coordinatorAssignments(params),
     queryFn: () => coordinatorsApi.listAssignments(params),
+    enabled,
   });
 }
 
@@ -351,6 +353,7 @@ export function useStudentsQuery(params: {
   branchId?: string;
   academicYearId?: string;
   sectionId?: string;
+  semesterId?: string;
   status?: StudentStatus;
   sortBy?: 'createdAt' | 'enrollmentNumber' | 'admissionYear';
   sortOrder?: 'asc' | 'desc';

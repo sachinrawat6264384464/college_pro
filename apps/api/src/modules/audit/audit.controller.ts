@@ -16,7 +16,7 @@ import { AuditLogQueryDto, SecurityEventQueryDto } from './dto/audit-log-query.d
 @ApiBearerAuth()
 @Controller()
 @UseGuards(RolesGuard)
-@Roles(RoleCode.DEPARTMENT_COORDINATOR)
+@Roles(RoleCode.ADMIN)
 @RequirePermissions(PermissionCode.AUDIT_READ)
 export class AuditController {
   constructor(private readonly auditService: AuditService) {}

@@ -243,8 +243,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     });
     institutionId = inst.id;
 
-    const coordRole = await prisma.role.findUniqueOrThrow({
-      where: { code: RoleCode.DEPARTMENT_COORDINATOR },
+    const adminRole = await prisma.role.findUniqueOrThrow({
+      where: { code: RoleCode.ADMIN },
     });
     const superHash = await hashPassword('SuperAdmin@2026!');
     const superUser = await prisma.user.create({
@@ -252,19 +252,19 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
         institutionId,
         email: `super.${runSuffix.toLowerCase()}@testcollege.edu`,
         passwordHash: superHash,
-        fullName: 'Lead Coordinator',
+        fullName: 'Lead Admin',
         isActive: true,
       },
     });
     await prisma.userRole.create({
-      data: { userId: superUser.id, roleId: coordRole.id },
+      data: { userId: superUser.id, roleId: adminRole.id },
     });
 
     superActor = {
       userId: superUser.id,
       institutionId,
       email: superUser.email,
-      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      roles: [RoleCode.ADMIN],
     };
   }, 60000);
 
@@ -276,9 +276,9 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     }
   }, 60000);
 
-  it('1. verifies the 2 seeded system roles exist in Neon PostgreSQL', async () => {
+  it('1. verifies the 3 seeded system roles exist in Neon PostgreSQL', async () => {
     const roles = await prisma.role.findMany({ orderBy: { code: 'asc' } });
-    expect(roles).toHaveLength(2);
+    expect(roles).toHaveLength(3);
     expect(roles.map((r) => r.code).sort()).toEqual(Object.values(RoleCode).sort());
   });
 
@@ -287,9 +287,9 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       superActor,
       {
         email: `admin.${runSuffix.toLowerCase()}@testcollege.edu`,
-        fullName: 'College Coordinator Two',
+        fullName: 'College Admin Two',
         password: 'CollegeAdmin@2026!',
-        roles: [RoleCode.DEPARTMENT_COORDINATOR],
+        roles: [RoleCode.ADMIN],
       },
       {},
     );
@@ -297,7 +297,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       userId: adminUser.id,
       institutionId,
       email: adminUser.email,
-      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      roles: [RoleCode.ADMIN],
     };
 
     const updatedAdmin = await usersService.update(
@@ -390,8 +390,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
         adminActor,
         {
           academicYearId,
-          number: 1,
-          name: 'Semester 1',
+          number: 3,
+          name: 'Semester 3',
           startDate: '2026-07-01',
           endDate: '2026-12-20',
           submissionDeadline: '2026-12-10T23:59:59.000Z',
@@ -405,8 +405,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
         adminActor,
         {
           academicYearId,
-          number: 2,
-          name: 'Semester 2',
+          number: 4,
+          name: 'Semester 4',
           startDate: '2027-01-05',
           endDate: '2027-05-30',
           allowLateSubmissions: false,
@@ -495,7 +495,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     expect(hydratedA.enrollments.some((e) => e.status === EnrollmentStatus.ACTIVE)).toBe(true);
   });
 
-  it('5. verifies coordinator institutional access, student self isolation, and live department stats against Neon', async () => {
+  it('5. verifies strict coordinator section isolation, student self isolation, and live department stats against Neon', async () => {
     await coordinatorsService.createAssignment(
       adminActor,
       {
@@ -517,11 +517,21 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     const coordScope = await scopeResolver.resolveForUser(coordActor);
 
     await expect(
-      scopeResolver.verifyTargetAccess(coordScope, { studentId: studentAId }, {}, 'READ'),
+      scopeResolver.verifyTargetAccess(
+        coordScope,
+        { studentId: studentAId },
+        { accessType: 'READ', allowCoordinatorRead: true },
+        'READ',
+      ),
     ).resolves.toBeUndefined();
     await expect(
-      scopeResolver.verifyTargetAccess(coordScope, { studentId: studentBId }, {}, 'READ'),
-    ).resolves.toBeUndefined();
+      scopeResolver.verifyTargetAccess(
+        coordScope,
+        { studentId: studentBId },
+        { accessType: 'READ', allowCoordinatorRead: true },
+        'READ',
+      ),
+    ).rejects.toThrow(ForbiddenException);
 
     const stuAProfile = await prisma.studentProfile.findUniqueOrThrow({
       where: { id: studentAId },
@@ -559,8 +569,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
   it('6. verifies bulk import atomic transaction & rollback and Prisma rollback on error', async () => {
     const invalidCsv = [
       'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
-      `BULK_${runSuffix}_1,Bulk Valid,bulk1.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,2`,
-      `ENR_${runSuffix}_001,Duplicate DB,bulk2.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,2`,
+      `BULK_${runSuffix}_1,Bulk Valid,bulk1.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,4`,
+      `ENR_${runSuffix}_001,Duplicate DB,bulk2.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,4`,
     ].join('\n');
 
     await expect(
@@ -588,8 +598,8 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
 
     const validCsv = [
       'enrollmentNumber,fullName,email,admissionYear,branchCode,academicYearLabel,sectionName,semesterNumber',
-      `BULK_${runSuffix}_1,Bulk One,bulk1.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,2`,
-      `BULK_${runSuffix}_2,Bulk Two,bulk2.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},B,2`,
+      `BULK_${runSuffix}_1,Bulk One,bulk1.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},A,4`,
+      `BULK_${runSuffix}_2,Bulk Two,bulk2.${runSuffix.toLowerCase()}@testcollege.edu,2026,${branchCode},${academicYearLabel},B,4`,
     ].join('\n');
 
     const bulkCommit = await bulkImportService.commit(
@@ -1015,7 +1025,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     };
     const stuScopeCheck = await scopeResolver.resolveForUser(stuActor);
 
-    // Student blocked from creating announcements (403)
+    // Student and Coordinator blocked from creating announcements (403); Admin creates & publishes CS student announcement
     await expect(
       announcementsService.create(
         stuActor,
@@ -1032,10 +1042,25 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       ),
     ).rejects.toThrow(ForbiddenException);
 
-    // Coordinator creates & publishes CS student announcement
+    await expect(
+      announcementsService.create(
+        leadActor,
+        leadScope,
+        {
+          title: 'Coordinator Attempt',
+          content: 'Should be rejected for Coordinator',
+          category: 'ACADEMIC',
+          priority: NotificationPriority.HIGH,
+          departmentId: deptCsId,
+          targetRoles: [RoleCode.STUDENT],
+        },
+        {},
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
     const hodAnn = await announcementsService.create(
-      leadActor,
-      leadScope,
+      adminActor,
+      adminScope,
       {
         title: `CS Deadline Notice ${runSuffix}`,
         content: 'Please submit all hackathon certificates before semester closure.',
@@ -1438,7 +1463,7 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     expect(deptReport.body.data.items.length).toBeGreaterThanOrEqual(1);
     expect(deptReport.body.data.summary.totalSubmissions).toBeGreaterThanOrEqual(1);
 
-    // Coordinator can query both Section B and Section A, while Student gets 403 on reports
+    // Coordinator is blocked 403 on unassigned Section B, allowed 200 on Section A; Student gets 403 on reports
     const stuLogin = await request(app.getHttpServer())
       .post('/api/v1/auth/login')
       .send({
@@ -1452,6 +1477,11 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     await request(app.getHttpServer())
       .get(`/api/v1/reports/students?sectionId=${sectionBId}`)
       .set('Authorization', `Bearer ${stuToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/reports/students?sectionId=${sectionBId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
       .expect(403);
 
     const coordStudents = await request(app.getHttpServer())

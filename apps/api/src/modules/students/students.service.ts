@@ -225,7 +225,12 @@ export class StudentsService {
     });
   }
 
-  async create(actor: AuthenticatedUser, dto: CreateStudentDto, meta: RequestClientMeta) {
+  async create(
+    actor: AuthenticatedUser,
+    dto: CreateStudentDto,
+    meta: RequestClientMeta,
+    scope?: ResolvedAccessScope,
+  ) {
     const normalizedEmail = dto.email.trim().toLowerCase();
     const enrollmentNumber = dto.enrollmentNumber.trim().toUpperCase();
 
@@ -260,6 +265,19 @@ export class StudentsService {
       sectionId: dto.sectionId,
       semesterId: dto.semesterId,
     });
+
+    if (scope && !scope.isGlobalWrite) {
+      await this.scopeResolver.verifyTargetAccess(
+        scope,
+        {
+          branchId: dto.branchId,
+          academicYearId: dto.academicYearId,
+          sectionId: dto.sectionId,
+        },
+        { allowCoordinatorWrite: true },
+        'WRITE',
+      );
+    }
 
     const passwordHash = await hashPassword(dto.password);
 
@@ -418,6 +436,7 @@ export class StudentsService {
     studentId: string,
     dto: PromoteStudentEnrollmentDto,
     meta: RequestClientMeta,
+    scope?: ResolvedAccessScope,
   ) {
     const existing = await this.prisma.studentProfile.findFirst({
       where: { id: studentId, institutionId: actor.institutionId, deletedAt: null },
@@ -428,6 +447,19 @@ export class StudentsService {
     }
 
     await this.assertValidEnrollmentHierarchy(actor.institutionId, dto);
+
+    if (scope && !scope.isGlobalWrite) {
+      await this.scopeResolver.verifyTargetAccess(
+        scope,
+        {
+          branchId: dto.branchId,
+          academicYearId: dto.academicYearId,
+          sectionId: dto.sectionId,
+        },
+        { allowCoordinatorWrite: true },
+        'WRITE',
+      );
+    }
 
     const existingSemesterEnrollment = await this.prisma.studentEnrollment.findFirst({
       where: { studentId: existing.id, semesterId: dto.semesterId, deletedAt: null },

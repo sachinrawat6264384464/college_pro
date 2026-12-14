@@ -35,6 +35,7 @@ describe('ReviewsModule / Approval Workflow (e2e)', () => {
   const semActiveId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const catCertReqId = 'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c2c2';
 
+  const adminUserId = '10101010-1010-4010-8010-101010101010';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
   const stuBUserId = '60606060-6060-4060-8060-606060606060';
@@ -49,6 +50,7 @@ describe('ReviewsModule / Approval Workflow (e2e)', () => {
   const enrMechId = 'e5e5e5e5-e5e5-45e5-85e5-e5e5e5e5e5e5';
 
   const users = new Map<string, { id: string; email: string; fullName: string; roles: RoleCode[] }>([
+    [adminUserId, { id: adminUserId, email: 'admin@college.edu', fullName: 'Admin User', roles: [RoleCode.ADMIN] }],
     [coordCsAUserId, { id: coordCsAUserId, email: 'coord.csa@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] }],
     [stuAUserId, { id: stuAUserId, email: 'stua@college.edu', fullName: 'Student A', roles: [RoleCode.STUDENT] }],
     [stuBUserId, { id: stuBUserId, email: 'stub@college.edu', fullName: 'Student B', roles: [RoleCode.STUDENT] }],
@@ -659,20 +661,32 @@ describe('ReviewsModule / Approval Workflow (e2e)', () => {
       .send({ remarks: 'Cannot change after approval' })
       .expect(409);
 
-    // Coordinator override requires valid overrideReason (400 if short) and writes AuditLog
-    await request(app.getHttpServer())
-      .post(`/api/v1/submissions/${subAId}/override`)
-      .set('Authorization', `Bearer ${coordToken}`)
-      .send({ decision: 'REJECTED', overrideReason: 'no', remarks: 'bad' })
-      .expect(400);
+    const adminToken = await tokenFor(adminUserId);
 
-    const overridden = await request(app.getHttpServer())
+    // Coordinator cannot perform Admin Override (403); Admin override requires valid overrideReason (400 if short) and writes AuditLog
+    await request(app.getHttpServer())
       .post(`/api/v1/submissions/${subAId}/override`)
       .set('Authorization', `Bearer ${coordToken}`)
       .send({
         decision: 'REJECTED',
         overrideReason: 'External audit found invalid organizer letter',
-        remarks: 'Revoked by Coordinator audit',
+        remarks: 'Coordinator attempt',
+      })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post(`/api/v1/submissions/${subAId}/override`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'REJECTED', overrideReason: 'no', remarks: 'bad' })
+      .expect(400);
+
+    const overridden = await request(app.getHttpServer())
+      .post(`/api/v1/submissions/${subAId}/override`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        decision: 'REJECTED',
+        overrideReason: 'External audit found invalid organizer letter',
+        remarks: 'Revoked by Admin audit',
       })
       .expect(201);
     expect(overridden.body.data.status).toBe(SubmissionStatus.REJECTED);
@@ -681,7 +695,8 @@ describe('ReviewsModule / Approval Workflow (e2e)', () => {
     expect(auditLogs.some((a) => a.action === 'SUBMISSION_ADMIN_OVERRIDDEN')).toBe(true);
   });
 
-  it('prevents Student self-review/queue access and grants Department Coordinator full queue visibility', async () => {
+  it('prevents Student self-review/queue access, isolates Coordinator queue, and grants Admin full queue visibility', async () => {
+    const adminToken = await tokenFor(adminUserId);
     const stuAToken = await tokenFor(stuAUserId);
     const stuBToken = await tokenFor(stuBUserId);
     const stuMechToken = await tokenFor(stuMechUserId);
@@ -759,20 +774,36 @@ describe('ReviewsModule / Approval Workflow (e2e)', () => {
       .send({ decision: 'APPROVED', overrideReason: 'Student self override attempt' })
       .expect(403);
 
-    // Department Coordinator reads full queue (2 submitted) & detail across departments (200)
+    // Department Coordinator reads ONLY scoped Sec A queue (1) and is denied 403 on Sec B / Mech
     const coordQueue = await request(app.getHttpServer())
       .get('/api/v1/reviews/queue')
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
-    expect(coordQueue.body.data).toHaveLength(2);
+    expect(coordQueue.body.data).toHaveLength(1);
 
     await request(app.getHttpServer())
       .get(`/api/v1/reviews/submissions/${subBId}`)
       .set('Authorization', `Bearer ${coordToken}`)
-      .expect(200);
+      .expect(403);
     await request(app.getHttpServer())
       .get(`/api/v1/reviews/submissions/${subMechId}`)
       .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    // Admin reads full queue (2 submitted) & detail across departments (200)
+    const adminQueue = await request(app.getHttpServer())
+      .get('/api/v1/reviews/queue')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(adminQueue.body.data).toHaveLength(2);
+
+    await request(app.getHttpServer())
+      .get(`/api/v1/reviews/submissions/${subBId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get(`/api/v1/reviews/submissions/${subMechId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
   });
 });

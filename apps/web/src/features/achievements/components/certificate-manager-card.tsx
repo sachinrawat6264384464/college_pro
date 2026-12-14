@@ -77,13 +77,12 @@ export function CertificateManagerCard({
 }) {
   const actor = useAuthStore((state) => state.user);
   const canViewCertificates =
-    isStudentOwner || (actor ? hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]) : false);
+    isStudentOwner ||
+    (actor ? hasAnyRole(actor, [RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR]) : false);
   const canInspectDuplicates = actor
-    ? hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR])
+    ? hasAnyRole(actor, [RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR])
     : false;
-  const canAdminArchive = actor
-    ? hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR])
-    : false;
+  const canAdminArchive = actor ? hasAnyRole(actor, [RoleCode.ADMIN]) : false;
 
   const isEditableState =
     isStudentOwner &&

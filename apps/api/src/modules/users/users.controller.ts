@@ -38,7 +38,7 @@ export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_READ)
   @ApiOperation({ summary: 'List institution users with pagination, search, and filters' })
   async list(@CurrentUser() user: AuthenticatedUser, @Query() query: UserQueryDto) {
@@ -51,7 +51,7 @@ export class UsersController {
   }
 
   @Get(':id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_READ)
   @ApiOperation({ summary: 'Get user details by ID' })
   async findOne(
@@ -62,7 +62,7 @@ export class UsersController {
   }
 
   @Post()
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_MANAGE)
   @ApiOperation({ summary: 'Create a new user account with assigned roles' })
   async create(
@@ -74,7 +74,7 @@ export class UsersController {
   }
 
   @Patch(':id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_MANAGE)
   @ApiOperation({ summary: 'Update user profile fields' })
   async update(
@@ -87,7 +87,7 @@ export class UsersController {
   }
 
   @Patch(':id/roles')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_MANAGE)
   @ApiOperation({ summary: 'Replace assigned roles for a user' })
   async assignRoles(
@@ -100,7 +100,7 @@ export class UsersController {
   }
 
   @Patch(':id/status')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_MANAGE)
   @ApiOperation({ summary: 'Activate or deactivate a user account (revokes active sessions)' })
   async updateStatus(
@@ -113,7 +113,7 @@ export class UsersController {
   }
 
   @Post(':id/reset-password')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_MANAGE)
   @ApiOperation({ summary: 'Admin-initiated password reset via email link or temporary password' })
   async resetPassword(
@@ -126,7 +126,7 @@ export class UsersController {
   }
 
   @Delete(':id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.USERS_MANAGE)
   @ApiOperation({ summary: 'Soft-delete / archive a user account' })
   async remove(

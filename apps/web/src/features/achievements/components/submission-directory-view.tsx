@@ -23,7 +23,7 @@ import {
   useAllSubmissionsQuery,
   useCategoriesQuery,
 } from '@/features/achievements/hooks';
-import { useBranchesQuery, useDepartmentsQuery } from '@/features/core/hooks';
+import { useBranchesQuery, useDepartmentsQuery, useSemestersQuery } from '@/features/core/hooks';
 import { getFriendlyErrorMessage } from '@/lib/api-error';
 
 export function SubmissionDirectoryView() {
@@ -32,6 +32,7 @@ export function SubmissionDirectoryView() {
   const [search, setSearch] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
+  const [semesterFilter, setSemesterFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [lateFilter, setLateFilter] = useState('ALL');
@@ -46,6 +47,7 @@ export function SubmissionDirectoryView() {
     search: search.trim() || undefined,
     departmentId: departmentFilter !== 'ALL' ? departmentFilter : undefined,
     branchId: branchFilter !== 'ALL' ? branchFilter : undefined,
+    semesterId: semesterFilter !== 'ALL' ? semesterFilter : undefined,
     status: statusFilter !== 'ALL' ? (statusFilter as SubmissionStatus) : undefined,
     categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
     isLate: lateFilter === 'LATE' ? true : lateFilter === 'ONTIME' ? false : undefined,
@@ -55,6 +57,7 @@ export function SubmissionDirectoryView() {
 
   const departmentsQuery = useDepartmentsQuery({ limit: 100 });
   const branchesQuery = useBranchesQuery({ limit: 100 });
+  const semestersQuery = useSemestersQuery({ limit: 50 });
   const categoriesQuery = useCategoriesQuery({ limit: 50 });
 
   const columns: DataTableColumn<SubmissionListItem>[] = [
@@ -83,6 +86,15 @@ export function SubmissionDirectoryView() {
             {r.organizerName} • {r.category.name}
           </p>
         </div>
+      ),
+    },
+    {
+      key: 'semester',
+      header: 'Semester',
+      render: (r) => (
+        <Badge variant="outline">
+          Sem {r.semester.number} — {r.semester.name}
+        </Badge>
       ),
     },
     {
@@ -120,6 +132,7 @@ export function SubmissionDirectoryView() {
     search ||
       departmentFilter !== 'ALL' ||
       branchFilter !== 'ALL' ||
+      semesterFilter !== 'ALL' ||
       statusFilter !== 'ALL' ||
       categoryFilter !== 'ALL' ||
       lateFilter !== 'ALL',
@@ -152,6 +165,7 @@ export function SubmissionDirectoryView() {
               setSearch('');
               setDepartmentFilter('ALL');
               setBranchFilter('ALL');
+              setSemesterFilter('ALL');
               setStatusFilter('ALL');
               setCategoryFilter('ALL');
               setLateFilter('ALL');
@@ -170,11 +184,13 @@ export function SubmissionDirectoryView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Departments</SelectItem>
-                {(departmentsQuery.data?.items ?? []).map((d) => (
-                  <SelectItem key={d.id} value={d.id}>
-                    {d.code}
-                  </SelectItem>
-                ))}
+                {(Array.isArray(departmentsQuery.data?.items) ? departmentsQuery.data.items : []).map(
+                  (d) => (
+                    <SelectItem key={d.id} value={d.id}>
+                      {d.code}
+                    </SelectItem>
+                  ),
+                )}
               </SelectContent>
             </Select>
 
@@ -190,11 +206,35 @@ export function SubmissionDirectoryView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Branches</SelectItem>
-                {(branchesQuery.data?.items ?? []).map((b) => (
-                  <SelectItem key={b.id} value={b.id}>
-                    {b.code}
-                  </SelectItem>
-                ))}
+                {(Array.isArray(branchesQuery.data?.items) ? branchesQuery.data.items : []).map(
+                  (b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.code}
+                    </SelectItem>
+                  ),
+                )}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={semesterFilter}
+              onValueChange={(v) => {
+                setSemesterFilter(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by semester" className="w-[180px]">
+                <SelectValue placeholder="Semester" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Semesters</SelectItem>
+                {(Array.isArray(semestersQuery.data?.items) ? semestersQuery.data.items : []).map(
+                  (s) => (
+                    <SelectItem key={s.id} value={s.id}>
+                      Sem {s.number} — {s.name}
+                    </SelectItem>
+                  ),
+                )}
               </SelectContent>
             </Select>
 

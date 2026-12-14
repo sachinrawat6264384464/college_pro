@@ -28,7 +28,14 @@ describe('UsersService', () => {
 
   let service: UsersService;
 
-  const coordinatorAdmin: AuthenticatedUser = {
+  const adminActor: AuthenticatedUser = {
+    userId: 'admin-1',
+    institutionId: 'inst-1',
+    email: 'admin@college.edu',
+    roles: [RoleCode.ADMIN],
+  };
+
+  const coordinatorActor: AuthenticatedUser = {
     userId: 'coord-1',
     institutionId: 'inst-1',
     email: 'coordinator@college.edu',
@@ -54,7 +61,7 @@ describe('UsersService', () => {
     );
   });
 
-  it('prevents Student from creating a Department Coordinator account (403)', async () => {
+  it('prevents Student and Department Coordinator from creating a Department Coordinator account (403)', async () => {
     await expect(
       service.create(
         studentActor,
@@ -67,9 +74,22 @@ describe('UsersService', () => {
         {},
       ),
     ).rejects.toThrow(ForbiddenException);
+
+    await expect(
+      service.create(
+        coordinatorActor,
+        {
+          email: 'othercoord@college.edu',
+          fullName: 'Other Coordinator',
+          password: 'Strong@Password1',
+          roles: [RoleCode.DEPARTMENT_COORDINATOR],
+        },
+        {},
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 
-  it('allows Department Coordinator to create users with Argon2id password and AuditLog', async () => {
+  it('allows Admin to create coordinator users with Argon2id password and AuditLog', async () => {
     mockPrisma.user.findFirst.mockResolvedValue(null);
     mockPrisma.role.findMany.mockResolvedValue([
       { id: 'role-coord', code: RoleCode.DEPARTMENT_COORDINATOR },
@@ -103,7 +123,7 @@ describe('UsersService', () => {
     });
 
     const created = await service.create(
-      coordinatorAdmin,
+      adminActor,
       {
         email: 'Coord2@College.edu',
         fullName: 'Coordinator Two',
@@ -133,7 +153,7 @@ describe('UsersService', () => {
 
     await expect(
       service.create(
-        coordinatorAdmin,
+        adminActor,
         {
           email: 'dup@college.edu',
           fullName: 'Dup User',
@@ -147,7 +167,7 @@ describe('UsersService', () => {
 
   it('prevents self-deactivation and revokes active sessions when deactivating another user', async () => {
     await expect(
-      service.updateStatus(coordinatorAdmin, coordinatorAdmin.userId, { isActive: false }, {}),
+      service.updateStatus(adminActor, adminActor.userId, { isActive: false }, {}),
     ).rejects.toThrow(BadRequestException);
 
     mockPrisma.user.findFirst.mockResolvedValue({
@@ -178,7 +198,7 @@ describe('UsersService', () => {
     });
 
     const updated = await service.updateStatus(
-      coordinatorAdmin,
+      adminActor,
       'stu-2',
       { isActive: false, reason: 'Graduated' },
       {},

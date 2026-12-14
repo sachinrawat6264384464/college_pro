@@ -19,7 +19,6 @@ import {
   RequirePermissions,
   Roles,
 } from '../../core/auth/auth-context.interface';
-import { PaginationQueryDto } from '../../core/dto/pagination-query.dto';
 import { extractRequestClientMeta } from '../../core/http/request-meta.util';
 import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { CheckScope, CurrentScope } from '../authorization/decorators/scope.decorator';
@@ -28,6 +27,7 @@ import { PermissionCode } from '../authorization/rbac-policy';
 import { CoordinatorsService } from './coordinators.service';
 import {
   CoordinatorAssignmentQueryDto,
+  CoordinatorMyStudentsQueryDto,
   CreateCoordinatorAssignmentDto,
 } from './dto/coordinators.dto';
 
@@ -39,14 +39,14 @@ export class CoordinatorsController {
 
   @Get('assignments')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
-  @RequirePermissions(PermissionCode.COORDINATORS_READ)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
+  @RequirePermissions(PermissionCode.STUDENTS_READ)
   @CheckScope({
     accessType: 'READ',
     allowCoordinatorRead: true,
     allowNarrowedParentList: true,
   })
-  @ApiOperation({ summary: 'List coordinator assignments' })
+  @ApiOperation({ summary: 'List coordinator assignments (all for Admin; self-only for Coordinator)' })
   async listAssignments(
     @CurrentUser() user: AuthenticatedUser,
     @CurrentScope() scope: ResolvedAccessScope,
@@ -57,7 +57,7 @@ export class CoordinatorsController {
   }
 
   @Post('assignments')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.COORDINATORS_MANAGE)
   @ApiOperation({ summary: 'Assign a coordinator to a department/branch/year/section scope' })
   async createAssignment(
@@ -69,7 +69,7 @@ export class CoordinatorsController {
   }
 
   @Patch('assignments/:id/deactivate')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.COORDINATORS_MANAGE)
   @ApiOperation({ summary: 'Deactivate a coordinator assignment while preserving history' })
   async deactivateAssignment(
@@ -93,7 +93,7 @@ export class CoordinatorsController {
   @ApiOperation({ summary: 'List active students strictly within the coordinator assigned scope' })
   async myStudents(
     @CurrentScope() scope: ResolvedAccessScope,
-    @Query() query: PaginationQueryDto,
+    @Query() query: CoordinatorMyStudentsQueryDto,
   ) {
     const res = await this.coordinatorsService.getMyAssignedStudents(scope, query);
     return { success: true, data: res.items, meta: res.meta };
@@ -101,7 +101,7 @@ export class CoordinatorsController {
 
   @Get('workload')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.COORDINATORS_READ)
   @CheckScope({
     accessType: 'READ',

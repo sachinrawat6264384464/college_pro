@@ -94,9 +94,9 @@ describe('RolesGuard', () => {
     ).toThrow(ForbiddenException);
   });
 
-  it('allows Department Coordinator institutional permissions and Student self permissions', () => {
+  it('allows Admin institutional permissions, Coordinator scoped review/export, and Student self permissions', () => {
     mockMetadata({
-      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      roles: [RoleCode.ADMIN],
       permissions: [
         PermissionCode.INSTITUTION_MANAGE,
         PermissionCode.USERS_MANAGE,
@@ -108,6 +108,21 @@ describe('RolesGuard', () => {
     expect(
       guard.canActivate(
         createContext({
+          userId: 'admin-1',
+          institutionId: 'inst-1',
+          email: 'admin@college.edu',
+          roles: [RoleCode.ADMIN],
+        }),
+      ),
+    ).toBe(true);
+
+    mockMetadata({
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      permissions: [PermissionCode.SUBMISSIONS_REVIEW, PermissionCode.REPORTS_EXPORT],
+    });
+    expect(
+      guard.canActivate(
+        createContext({
           userId: 'coord-1',
           institutionId: 'inst-1',
           email: 'coord@college.edu',
@@ -115,6 +130,18 @@ describe('RolesGuard', () => {
         }),
       ),
     ).toBe(true);
+
+    mockMetadata({ permissions: [PermissionCode.USERS_MANAGE] });
+    expect(() =>
+      guard.canActivate(
+        createContext({
+          userId: 'coord-1',
+          institutionId: 'inst-1',
+          email: 'coord@college.edu',
+          roles: [RoleCode.DEPARTMENT_COORDINATOR],
+        }),
+      ),
+    ).toThrow(ForbiddenException);
 
     mockMetadata({ permissions: [PermissionCode.ACHIEVEMENTS_SUBMIT] });
     expect(

@@ -42,7 +42,7 @@ import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 export function DepartmentsManager() {
   const actor = useAuthStore((state) => state.user);
-  const canManage = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const canManage = hasAnyRole(actor, [RoleCode.ADMIN]);
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');

@@ -83,7 +83,7 @@ describe('Role Dashboards & Recharts Wrapper', () => {
     expect(screen.getByText('No records available yet.')).toBeInTheDocument();
   });
 
-  it('renders Super Admin and College Admin dashboards with real API totals', async () => {
+  it('renders Admin and scoped Coordinator dashboards with real API totals', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes('/departments/dept-cse/statistics')) {
@@ -119,6 +119,49 @@ describe('Role Dashboards & Recharts Wrapper', () => {
       if (url.includes('/students?')) {
         return jsonResponse([], { page: 1, limit: 1, total: 3000, totalPages: 3000 });
       }
+      if (url.includes('/coordinators/assignments')) {
+        return jsonResponse(
+          [
+            {
+              id: 'ca-1',
+              isActive: true,
+              department: { id: 'dept-cse', code: 'CSE', name: 'Computer Science' },
+              branch: { id: 'br-1', code: 'IT1', name: 'IT1' },
+              academicYear: { id: 'ay-1', label: '2nd Year' },
+              section: { id: 'sec-1', name: 'A' },
+              coordinator: { id: 'coord-1', fullName: 'Prof. Mehta', email: 'mehta@college.edu' },
+            },
+          ],
+          { page: 1, limit: 20, total: 1, totalPages: 1 },
+        );
+      }
+      if (url.includes('/coordinators/my-students')) {
+        return jsonResponse(
+          [
+            {
+              id: 'enr-coord-1',
+              status: EnrollmentStatus.ACTIVE,
+              branch: { id: 'br-1', code: 'IT1', name: 'IT1' },
+              academicYear: { id: 'ay-1', label: '2nd Year' },
+              section: { id: 'sec-1', name: 'A' },
+              semester: { id: 'sem-3', number: 3, name: 'Semester 3' },
+              student: {
+                id: 'stu-coord-1',
+                enrollmentNumber: '2026IT1014',
+                rollNumber: 'IT1-14',
+                status: StudentStatus.ACTIVE,
+                user: {
+                  id: 'u-rohan',
+                  fullName: 'Rohan Das',
+                  email: 'rohan@college.edu',
+                  phone: null,
+                },
+              },
+            },
+          ],
+          { page: 1, limit: 6, total: 64, totalPages: 11 },
+        );
+      }
       if (url.includes('/coordinators/workload')) {
         return jsonResponse([
           {
@@ -139,7 +182,18 @@ describe('Role Dashboards & Recharts Wrapper', () => {
         return jsonResponse([], { page: 1, limit: 5, total: 3, totalPages: 1 });
       }
       if (url.includes('/semesters')) {
-        return jsonResponse([], { page: 1, limit: 5, total: 1, totalPages: 1 });
+        return jsonResponse(
+          [
+            {
+              id: 'sem-3',
+              number: 3,
+              name: 'Semester 3',
+              status: SemesterStatus.ACTIVE,
+              academicYear: { id: 'ay-1', label: '2nd Year' },
+            },
+          ],
+          { page: 1, limit: 5, total: 1, totalPages: 1 },
+        );
       }
       if (url.includes('/audit-logs')) {
         return jsonResponse([], { page: 1, limit: 5, total: 99, totalPages: 20 });
@@ -147,11 +201,16 @@ describe('Role Dashboards & Recharts Wrapper', () => {
       return jsonResponse([], { page: 1, limit: 5, total: 0, totalPages: 1 });
     });
 
-    renderDashboardForRole(RoleCode.DEPARTMENT_COORDINATOR, 'coord-1', 'System Coordinator');
-    expect(await screen.findByText('Department Coordinator Workspace')).toBeInTheDocument();
+    renderDashboardForRole(RoleCode.ADMIN, 'admin-1', 'Campus Admin');
+    expect(await screen.findByText('Administrator Workspace')).toBeInTheDocument();
     expect(await screen.findByText('142')).toBeInTheDocument();
     expect(screen.getByText('3000')).toBeInTheDocument();
     expect(await screen.findByText('320')).toBeInTheDocument();
+
+    renderDashboardForRole(RoleCode.DEPARTMENT_COORDINATOR, 'coord-1', 'System Coordinator');
+    expect(await screen.findByText('Department Coordinator Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('64')).toBeInTheDocument();
+    expect(await screen.findByText('Rohan Das')).toBeInTheDocument();
   });
 
   it('renders Student dashboard cleanly within role boundaries', async () => {

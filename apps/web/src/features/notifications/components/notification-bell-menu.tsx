@@ -32,7 +32,9 @@ export function resolveNotificationHref(
     return `/announcements/${item.entityId}`;
   }
   if (item.entityType === 'AchievementSubmission') {
-    const canReview = roles.some((role) => role === RoleCode.DEPARTMENT_COORDINATOR);
+    const canReview = roles.some(
+      (role) => role === RoleCode.ADMIN || role === RoleCode.DEPARTMENT_COORDINATOR,
+    );
     return canReview ? `/reviews/${item.entityId}` : `/submissions/${item.entityId}`;
   }
   return null;
@@ -44,7 +46,9 @@ export function NotificationBellMenu({ unreadCount }: { unreadCount: number }) {
 
   const listQuery = useNotificationsListQuery({ limit: 6 }, open);
   const mutations = useNotificationMutations();
-  const isStaff = actor ? hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]) : false;
+  const isStaff = actor
+    ? hasAnyRole(actor, [RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR])
+    : false;
   void isStaff;
 
   return (

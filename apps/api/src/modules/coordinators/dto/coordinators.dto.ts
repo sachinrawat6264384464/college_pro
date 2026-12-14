@@ -72,3 +72,10 @@ export class CreateCoordinatorAssignmentDto {
   @IsDateString()
   effectiveTo?: string;
 }
+
+export class CoordinatorMyStudentsQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  semesterId?: string;
+}

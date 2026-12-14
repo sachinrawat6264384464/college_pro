@@ -10,7 +10,8 @@ export const DASHBOARD_QUERY_KEYS = {
   adminOverview: ['dashboard', 'admin'] as const,
   departmentStats: (departmentId: string) => ['dashboard', 'department-stats', departmentId] as const,
   hodOverview: (userId: string) => ['dashboard', 'hod', userId] as const,
-  coordinatorOverview: (userId: string) => ['dashboard', 'coordinator', userId] as const,
+  coordinatorOverview: (userId: string, semesterId?: string) =>
+    ['dashboard', 'coordinator', userId, semesterId ?? 'all'] as const,
   facultyOverview: (userId: string) => ['dashboard', 'faculty', userId] as const,
   studentOverview: (userId: string) => ['dashboard', 'student', userId] as const,
   auditorOverview: (userId: string) => ['dashboard', 'auditor', userId] as const,
@@ -111,18 +112,22 @@ export function useHodDashboardQuery(userId: string, enabled = true) {
   });
 }
 
-export function useCoordinatorDashboardQuery(userId: string, enabled = true) {
+export function useCoordinatorDashboardQuery(
+  userId: string,
+  enabled = true,
+  semesterId?: string,
+) {
   return useQuery({
-    queryKey: DASHBOARD_QUERY_KEYS.coordinatorOverview(userId),
+    queryKey: DASHBOARD_QUERY_KEYS.coordinatorOverview(userId, semesterId),
     enabled,
     queryFn: async () => {
       const [assignments, myStudents, queue, breakdown, activeSemesters, announcements] =
         await Promise.all([
           dashboardApi.listCoordinatorAssignments(20),
-          dashboardApi.getCoordinatorMyStudents(5),
+          dashboardApi.getCoordinatorMyStudents(8, semesterId),
           dashboardApi.getReviewQueue(6),
           fetchSubmissionBreakdown(false, false),
-          dashboardApi.listSemesters(SemesterStatus.ACTIVE, 5),
+          dashboardApi.listSemesters(SemesterStatus.ACTIVE, 20),
           dashboardApi.listAnnouncements(5),
         ]);
 

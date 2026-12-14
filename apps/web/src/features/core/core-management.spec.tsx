@@ -56,9 +56,9 @@ describe('Core Management Screens & Workflows', () => {
     useAuthStore.getState().clearSession(null);
   });
 
-  it('restricts Student from User Directory management while allowing Department Coordinator full role controls', async () => {
+  it('restricts Student and Department Coordinator from User Directory management while allowing Admin full role controls', async () => {
     const user = userEvent.setup();
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       jsonResponse(
         [
           {
@@ -88,10 +88,18 @@ describe('Core Management Screens & Workflows', () => {
     unmount();
 
     setActor(RoleCode.DEPARTMENT_COORDINATOR);
+    const { unmount: unmountCoord } = renderWithQuery(<UsersManager />);
+    expect(await screen.findByText('Dr. Menon')).toBeInTheDocument();
+    expect(screen.getByText('Read-Only Access')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create User' })).not.toBeInTheDocument();
+    unmountCoord();
+
+    setActor(RoleCode.ADMIN);
     renderWithQuery(<UsersManager />);
     await user.click(await screen.findByRole('button', { name: 'Create User' }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByLabelText('Administrator')).toBeInTheDocument();
     expect(screen.getByLabelText('Department Coordinator')).toBeInTheDocument();
     expect(screen.getByLabelText('Student')).toBeInTheDocument();
   });
@@ -126,7 +134,7 @@ describe('Core Management Screens & Workflows', () => {
       return jsonResponse([], { page: 1, limit: 50, total: 0, totalPages: 1 });
     });
 
-    setActor(RoleCode.DEPARTMENT_COORDINATOR);
+    setActor(RoleCode.ADMIN);
     renderWithQuery(<AcademicManager />);
 
     expect(await screen.findByText('#5 — Semester 5')).toBeInTheDocument();

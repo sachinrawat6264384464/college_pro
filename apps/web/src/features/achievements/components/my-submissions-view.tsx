@@ -49,6 +49,7 @@ export function MySubmissionsView() {
   const [limit, setLimit] = useState(10);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+  const [semesterFilter, setSemesterFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [sortBy, setSortBy] = useState<'createdAt' | 'submittedAt' | 'achievementDate' | 'status'>(
     'createdAt',
@@ -60,6 +61,7 @@ export function MySubmissionsView() {
     page,
     limit,
     search: search.trim() || undefined,
+    semesterId: semesterFilter !== 'ALL' ? semesterFilter : undefined,
     status: statusFilter !== 'ALL' ? (statusFilter as SubmissionStatus) : undefined,
     categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
     sortBy,
@@ -67,7 +69,7 @@ export function MySubmissionsView() {
   });
 
   const categoriesQuery = useCategoriesQuery({ isActive: true, limit: 50 });
-  const activeSemestersQuery = useSemestersQuery({ status: SemesterStatus.ACTIVE, limit: 5 });
+  const activeSemestersQuery = useSemestersQuery({ limit: 50 });
   const mutations = useAchievementMutations();
 
   const form = useForm<SubmissionFormValues>({
@@ -86,9 +88,9 @@ export function MySubmissionsView() {
   });
 
   const activeCategoryId = form.watch('categoryId');
-  const selectedCategory = (categoriesQuery.data?.items ?? []).find(
-    (c) => c.id === activeCategoryId,
-  );
+  const selectedCategory = (
+    Array.isArray(categoriesQuery.data?.items) ? categoriesQuery.data.items : []
+  ).find((c) => c.id === activeCategoryId);
   const requiresCert = selectedCategory?.requiresCertificate ?? true;
 
   const openFromCatalog = (ev: AchievementCatalogItem) => {
@@ -139,6 +141,11 @@ export function MySubmissionsView() {
       ),
     },
     {
+      key: 'semester',
+      header: 'Semester',
+      render: (r) => <Badge variant="outline">Sem {r.semester.number}</Badge>,
+    },
+    {
       key: 'achievementDate',
       header: 'Event Date',
       sortable: true,
@@ -178,7 +185,9 @@ export function MySubmissionsView() {
     },
   ];
 
-  const activeSemester = activeSemestersQuery.data?.items[0];
+  const activeSemester =
+    (activeSemestersQuery.data?.items ?? []).find((s) => s.status === SemesterStatus.ACTIVE) ??
+    activeSemestersQuery.data?.items[0];
 
   return (
     <div className="space-y-6">
@@ -227,10 +236,13 @@ export function MySubmissionsView() {
               setPage(1);
             }}
             searchPlaceholder="Search event or organizer..."
-            hasActiveFilters={Boolean(search || statusFilter !== 'ALL' || categoryFilter !== 'ALL')}
+            hasActiveFilters={Boolean(
+              search || statusFilter !== 'ALL' || semesterFilter !== 'ALL' || categoryFilter !== 'ALL',
+            )}
             onResetFilters={() => {
               setSearch('');
               setStatusFilter('ALL');
+              setSemesterFilter('ALL');
               setCategoryFilter('ALL');
               setPage(1);
             }}
@@ -272,9 +284,35 @@ export function MySubmissionsView() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="ALL">All Categories</SelectItem>
-                {(categoriesQuery.data?.items ?? []).map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
+                {(Array.isArray(categoriesQuery.data?.items) ? categoriesQuery.data.items : []).map(
+                  (c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ),
+                )}
+              </SelectContent>
+            </Select>
+
+            <Select
+              value={semesterFilter}
+              onValueChange={(v) => {
+                setSemesterFilter(v);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger aria-label="Filter by semester" className="w-[180px]">
+                <SelectValue placeholder="All semesters" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Semesters</SelectItem>
+                {(
+                  Array.isArray(activeSemestersQuery.data?.items)
+                    ? activeSemestersQuery.data.items
+                    : []
+                ).map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    Sem {s.number} — {s.name}
                   </SelectItem>
                 ))}
               </SelectContent>

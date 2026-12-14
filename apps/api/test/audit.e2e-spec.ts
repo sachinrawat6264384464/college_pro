@@ -73,7 +73,7 @@ describe('AuditController Authorization & Immutability (e2e)', () => {
     await request(app.getHttpServer()).get('/api/v1/security-events').expect(401);
   });
 
-  it('forbids STUDENT from reading audit logs (403)', async () => {
+  it('forbids STUDENT and DEPARTMENT_COORDINATOR from reading audit logs (403)', async () => {
     injectedUser = {
       userId: '11111111-1111-4111-8111-111111111111',
       institutionId: '22222222-2222-4222-8222-222222222222',
@@ -83,14 +83,24 @@ describe('AuditController Authorization & Immutability (e2e)', () => {
 
     await request(app.getHttpServer()).get('/api/v1/audit-logs').expect(403);
     await request(app.getHttpServer()).get('/api/v1/security-events').expect(403);
-  });
 
-  it('allows DEPARTMENT_COORDINATOR to read institution-scoped audit logs (200)', async () => {
     injectedUser = {
-      userId: '11111111-1111-4111-8111-111111111111',
+      userId: '11111111-1111-4111-8111-111111111112',
       institutionId: '22222222-2222-4222-8222-222222222222',
       email: 'coordinator@college.edu',
       roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    };
+
+    await request(app.getHttpServer()).get('/api/v1/audit-logs').expect(403);
+    await request(app.getHttpServer()).get('/api/v1/security-events').expect(403);
+  });
+
+  it('allows ADMIN to read institution-scoped audit logs (200)', async () => {
+    injectedUser = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      institutionId: '22222222-2222-4222-8222-222222222222',
+      email: 'admin@college.edu',
+      roles: [RoleCode.ADMIN],
     };
 
     const res = await request(app.getHttpServer()).get('/api/v1/audit-logs').expect(200);
@@ -106,8 +116,8 @@ describe('AuditController Authorization & Immutability (e2e)', () => {
     injectedUser = {
       userId: '11111111-1111-4111-8111-111111111111',
       institutionId: '22222222-2222-4222-8222-222222222222',
-      email: 'coordinator@college.edu',
-      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      email: 'admin@college.edu',
+      roles: [RoleCode.ADMIN],
     };
 
     const id = '33333333-3333-4333-8333-333333333333';
@@ -119,8 +129,8 @@ describe('AuditController Authorization & Immutability (e2e)', () => {
     injectedUser = {
       userId: '11111111-1111-4111-8111-111111111111',
       institutionId: '22222222-2222-4222-8222-222222222222',
-      email: 'coordinator@college.edu',
-      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+      email: 'admin@college.edu',
+      roles: [RoleCode.ADMIN],
     };
 
     await request(app.getHttpServer()).get('/api/v1/audit-logs/not-a-uuid').expect(400);

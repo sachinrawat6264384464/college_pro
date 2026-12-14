@@ -6,13 +6,14 @@ import { filterNavigationForRoles } from '@/lib/navigation';
 import { AppShell } from './app-shell';
 
 describe('AppShell & Role Navigation', () => {
-  it('filters navigation strictly to Department Coordinator and Student roles', () => {
+  it('filters navigation strictly by Admin, Department Coordinator, and Student roles', () => {
     const studentLabels = filterNavigationForRoles([RoleCode.STUDENT]).flatMap((section) =>
       section.items.map((item) => item.label),
     );
     expect(studentLabels).toContain('My Achievements');
     expect(studentLabels).not.toContain('User Directory');
     expect(studentLabels).not.toContain('Departments');
+    expect(studentLabels).not.toContain('Coordinators');
     expect(studentLabels).not.toContain('Review Queue');
     expect(studentLabels).not.toContain('Reports & Exports');
     expect(studentLabels).not.toContain('Audit & Security');
@@ -20,17 +21,32 @@ describe('AppShell & Role Navigation', () => {
     const coordLabels = filterNavigationForRoles([RoleCode.DEPARTMENT_COORDINATOR]).flatMap(
       (section) => section.items.map((item) => item.label),
     );
-    expect(coordLabels).toContain('User Directory');
-    expect(coordLabels).toContain('Departments');
+    expect(coordLabels).not.toContain('User Directory');
+    expect(coordLabels).not.toContain('Departments');
+    expect(coordLabels).not.toContain('Coordinators');
+    expect(coordLabels).not.toContain('Audit & Security');
     expect(coordLabels).toContain('Academic Structure');
-    expect(coordLabels).toContain('Coordinators');
     expect(coordLabels).toContain('Students');
     expect(coordLabels).toContain('Submissions');
     expect(coordLabels).toContain('Review Queue');
     expect(coordLabels).toContain('Reports & Exports');
     expect(coordLabels).toContain('Announcements');
-    expect(coordLabels).toContain('Audit & Security');
     expect(coordLabels).not.toContain('My Achievements');
+
+    const adminLabels = filterNavigationForRoles([RoleCode.ADMIN]).flatMap((section) =>
+      section.items.map((item) => item.label),
+    );
+    expect(adminLabels).toContain('User Directory');
+    expect(adminLabels).toContain('Departments');
+    expect(adminLabels).toContain('Academic Structure');
+    expect(adminLabels).toContain('Coordinators');
+    expect(adminLabels).toContain('Students');
+    expect(adminLabels).toContain('Submissions');
+    expect(adminLabels).toContain('Review Queue');
+    expect(adminLabels).toContain('Reports & Exports');
+    expect(adminLabels).toContain('Announcements');
+    expect(adminLabels).toContain('Audit & Security');
+    expect(adminLabels).not.toContain('My Achievements');
   });
 
   it('renders AppShell with skip link, unread count badge, and user menu actions', async () => {
@@ -45,7 +61,7 @@ describe('AppShell & Role Navigation', () => {
         user={{
           fullName: 'Dr. Priya Nair',
           email: 'priya.nair@college.edu',
-          roles: [RoleCode.DEPARTMENT_COORDINATOR],
+          roles: [RoleCode.ADMIN],
           institutionName: 'National Institute of Technology',
         }}
       >
@@ -58,7 +74,7 @@ describe('AppShell & Role Navigation', () => {
       '#main-content',
     );
     expect(screen.getByText('National Institute of Technology')).toBeInTheDocument();
-    expect(screen.getByText('Department Coordinator')).toBeInTheDocument();
+    expect(screen.getByText('Administrator')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Notifications (7 unread)' })).toBeInTheDocument();
 
     const nav = screen.getByRole('navigation', { name: 'Primary navigation' });

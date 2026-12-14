@@ -28,7 +28,7 @@ export enum PermissionCode {
 }
 
 export const ROLE_PERMISSIONS_MAP: Readonly<Record<RoleCode, ReadonlySet<PermissionCode>>> = {
-  [RoleCode.DEPARTMENT_COORDINATOR]: new Set<PermissionCode>([
+  [RoleCode.ADMIN]: new Set<PermissionCode>([
     PermissionCode.INSTITUTION_MANAGE,
     PermissionCode.INSTITUTION_READ,
     PermissionCode.USERS_MANAGE,
@@ -50,6 +50,17 @@ export const ROLE_PERMISSIONS_MAP: Readonly<Record<RoleCode, ReadonlySet<Permiss
     PermissionCode.REPORTS_READ,
     PermissionCode.REPORTS_EXPORT,
     PermissionCode.AUDIT_READ,
+  ]),
+  [RoleCode.DEPARTMENT_COORDINATOR]: new Set<PermissionCode>([
+    PermissionCode.ACADEMIC_READ,
+    PermissionCode.STUDENTS_MANAGE,
+    PermissionCode.STUDENTS_READ,
+    PermissionCode.ACHIEVEMENTS_READ,
+    PermissionCode.SUBMISSIONS_REVIEW,
+    PermissionCode.CERTIFICATES_READ,
+    PermissionCode.ANNOUNCEMENTS_READ,
+    PermissionCode.REPORTS_READ,
+    PermissionCode.REPORTS_EXPORT,
   ]),
   [RoleCode.STUDENT]: new Set<PermissionCode>([
     PermissionCode.ACADEMIC_READ,

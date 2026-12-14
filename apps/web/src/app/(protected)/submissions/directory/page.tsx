@@ -5,7 +5,7 @@ import { SubmissionDirectoryView } from '@/features/achievements/components/subm
 export default function SubmissionsDirectoryPage() {
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR]}
     >
       <SubmissionDirectoryView />
     </ProtectedRoute>

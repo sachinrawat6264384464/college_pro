@@ -18,7 +18,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useCategoriesQuery } from '@/features/achievements/hooks';
-import { useBranchesQuery, useDepartmentsQuery } from '@/features/core/hooks';
+import { useBranchesQuery, useDepartmentsQuery, useSemestersQuery } from '@/features/core/hooks';
 import type { ReviewQueueItem } from '@/features/reviews/api';
 import { useReviewQueueQuery } from '@/features/reviews/hooks';
 import { getFriendlyErrorMessage } from '@/lib/api-error';
@@ -36,7 +36,7 @@ type QueueStatusFilter =
 export function ReviewQueueView() {
   const actor = useAuthStore((state) => state.user);
   const isCoordinator = actor?.roles.includes(RoleCode.DEPARTMENT_COORDINATOR) ?? false;
-  const isAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const isAdmin = hasAnyRole(actor, [RoleCode.ADMIN]);
 
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
@@ -44,6 +44,7 @@ export function ReviewQueueView() {
   const [statusFilter, setStatusFilter] = useState<QueueStatusFilter>('PENDING_QUEUE');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
+  const [semesterFilter, setSemesterFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [duplicateOnly, setDuplicateOnly] = useState('ALL');
   const [lateOnly, setLateOnly] = useState('ALL');
@@ -63,6 +64,7 @@ export function ReviewQueueView() {
     includeDecided: statusFilter === 'INCLUDE_ALL' ? true : undefined,
     departmentId: departmentFilter !== 'ALL' ? departmentFilter : undefined,
     branchId: branchFilter !== 'ALL' ? branchFilter : undefined,
+    semesterId: semesterFilter !== 'ALL' ? semesterFilter : undefined,
     categoryId: categoryFilter !== 'ALL' ? categoryFilter : undefined,
     hasDuplicateWarning: duplicateOnly === 'DUPLICATES' ? true : undefined,
     isLate: lateOnly === 'LATE' ? true : undefined,
@@ -72,6 +74,7 @@ export function ReviewQueueView() {
 
   const departmentsQuery = useDepartmentsQuery({ limit: 100 });
   const branchesQuery = useBranchesQuery({ limit: 100 });
+  const semestersQuery = useSemestersQuery({ limit: 50 });
   const categoriesQuery = useCategoriesQuery({ limit: 50 });
 
   const columns: DataTableColumn<ReviewQueueItem>[] = [
@@ -101,6 +104,11 @@ export function ReviewQueueView() {
           </p>
         </div>
       ),
+    },
+    {
+      key: 'semester',
+      header: 'Semester',
+      render: (r) => <Badge variant="outline">Sem {r.semester.number}</Badge>,
     },
     {
       key: 'submittedAt',
@@ -148,6 +156,7 @@ export function ReviewQueueView() {
       statusFilter !== 'PENDING_QUEUE' ||
       departmentFilter !== 'ALL' ||
       branchFilter !== 'ALL' ||
+      semesterFilter !== 'ALL' ||
       categoryFilter !== 'ALL' ||
       duplicateOnly !== 'ALL' ||
       lateOnly !== 'ALL',
@@ -183,6 +192,7 @@ export function ReviewQueueView() {
           setStatusFilter('PENDING_QUEUE');
           setDepartmentFilter('ALL');
           setBranchFilter('ALL');
+          setSemesterFilter('ALL');
           setCategoryFilter('ALL');
           setDuplicateOnly('ALL');
           setLateOnly('ALL');
@@ -222,11 +232,13 @@ export function ReviewQueueView() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Departments</SelectItem>
-            {(departmentsQuery.data?.items ?? []).map((d) => (
-              <SelectItem key={d.id} value={d.id}>
-                {d.code}
-              </SelectItem>
-            ))}
+            {(Array.isArray(departmentsQuery.data?.items) ? departmentsQuery.data.items : []).map(
+              (d) => (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.code}
+                </SelectItem>
+              ),
+            )}
           </SelectContent>
         </Select>
 
@@ -242,11 +254,33 @@ export function ReviewQueueView() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Branches</SelectItem>
-            {(branchesQuery.data?.items ?? []).map((b) => (
+            {(Array.isArray(branchesQuery.data?.items) ? branchesQuery.data.items : []).map((b) => (
               <SelectItem key={b.id} value={b.id}>
                 {b.code}
               </SelectItem>
             ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={semesterFilter}
+          onValueChange={(v) => {
+            setSemesterFilter(v);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger aria-label="Filter by semester" className="w-[180px]">
+            <SelectValue placeholder="Semester" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ALL">All Semesters</SelectItem>
+            {(Array.isArray(semestersQuery.data?.items) ? semestersQuery.data.items : []).map(
+              (s) => (
+                <SelectItem key={s.id} value={s.id}>
+                  Sem {s.number} — {s.name}
+                </SelectItem>
+              ),
+            )}
           </SelectContent>
         </Select>
 
@@ -262,11 +296,13 @@ export function ReviewQueueView() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="ALL">All Categories</SelectItem>
-            {(categoriesQuery.data?.items ?? []).map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.name}
-              </SelectItem>
-            ))}
+            {(Array.isArray(categoriesQuery.data?.items) ? categoriesQuery.data.items : []).map(
+              (c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ),
+            )}
           </SelectContent>
         </Select>
 

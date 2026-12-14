@@ -36,6 +36,7 @@ describe('Notifications & Announcements (e2e)', () => {
   const semActiveId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const catNoCertId = 'c1c1c1c1-c1c1-41c1-81c1-c1c1c1c1c1c1';
 
+  const adminUserId = '10101010-1010-4010-8010-101010101010';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
   const coordMechUserId = '31313131-3131-4131-8131-313131313131';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
@@ -47,6 +48,7 @@ describe('Notifications & Announcements (e2e)', () => {
   const enrBId = 'e4e4e4e4-e4e4-44e4-84e4-e4e4e4e4e4e4';
 
   const usersList = [
+    { id: adminUserId, institutionId: instId, email: 'admin@college.edu', fullName: 'Admin User', isActive: true, deletedAt: null, roles: [RoleCode.ADMIN] },
     { id: coordCsAUserId, institutionId: instId, email: 'coord.csa@college.edu', fullName: 'Coord A', isActive: true, deletedAt: null, roles: [RoleCode.DEPARTMENT_COORDINATOR] },
     { id: coordMechUserId, institutionId: instId, email: 'coord.mech@college.edu', fullName: 'Coord Mech', isActive: true, deletedAt: null, roles: [RoleCode.DEPARTMENT_COORDINATOR] },
     { id: stuAUserId, institutionId: instId, email: 'stua@college.edu', fullName: 'Student A', isActive: true, deletedAt: null, roles: [RoleCode.STUDENT] },
@@ -867,20 +869,26 @@ describe('Notifications & Announcements (e2e)', () => {
   });
 
   it('enforces Announcement RBAC and role/department audience visibility', async () => {
+    const adminToken = await tokenFor(adminUserId);
     const coordToken = await tokenFor(coordCsAUserId);
     const stuAToken = await tokenFor(stuAUserId);
 
-    // 1. Student cannot create/publish announcements (403)
+    // 1. Student and Coordinator cannot create/publish announcements (403)
     await request(app.getHttpServer())
       .post('/api/v1/announcements')
       .set('Authorization', `Bearer ${stuAToken}`)
       .send({ title: 'Unauthorized', content: 'Student attempt' })
       .expect(403);
-
-    // 2. Coordinator creates Coordinator-only draft -> edits -> publishes
-    const draftRes = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post('/api/v1/announcements')
       .set('Authorization', `Bearer ${coordToken}`)
+      .send({ title: 'Unauthorized', content: 'Coordinator attempt' })
+      .expect(403);
+
+    // 2. Admin creates Coordinator-only draft -> edits -> publishes
+    const draftRes = await request(app.getHttpServer())
+      .post('/api/v1/announcements')
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
         title: 'Coordinator Evaluation Meeting',
         content: 'Agenda draft',
@@ -893,13 +901,13 @@ describe('Notifications & Announcements (e2e)', () => {
 
     await request(app.getHttpServer())
       .patch(`/api/v1/announcements/${annCoordId}`)
-      .set('Authorization', `Bearer ${coordToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ content: 'Updated CS coordinator evaluation agenda' })
       .expect(200);
 
     await request(app.getHttpServer())
       .post(`/api/v1/announcements/${annCoordId}/publish`)
-      .set('Authorization', `Bearer ${coordToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({})
       .expect(201);
 
@@ -932,10 +940,10 @@ describe('Notifications & Announcements (e2e)', () => {
       .set('Authorization', `Bearer ${stuAToken}`)
       .expect(403);
 
-    // 3. Coordinator publishes HIGH priority institution-wide announcement -> visible to Student A -> archived hides it
+    // 3. Admin publishes HIGH priority institution-wide announcement -> visible to Student A -> archived hides it
     const globalAnn = await request(app.getHttpServer())
       .post('/api/v1/announcements')
-      .set('Authorization', `Bearer ${coordToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({
         title: 'Annual Convocation & Achievement Showcase',
         content: 'All departments and students invited.',
@@ -954,7 +962,7 @@ describe('Notifications & Announcements (e2e)', () => {
 
     await request(app.getHttpServer())
       .post(`/api/v1/announcements/${globalAnnId}/archive`)
-      .set('Authorization', `Bearer ${coordToken}`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .expect(201);
 
     const stuFeedAfterArchive = await request(app.getHttpServer())

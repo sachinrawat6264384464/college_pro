@@ -5,7 +5,7 @@ import { DepartmentsManager } from '@/features/core/components/departments-manag
 export default function DepartmentsPage() {
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN]}
     >
       <DepartmentsManager />
     </ProtectedRoute>

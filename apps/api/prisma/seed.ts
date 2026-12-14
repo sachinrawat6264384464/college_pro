@@ -4,10 +4,16 @@ const prisma = new PrismaClient();
 
 const SYSTEM_ROLES: Array<{ code: RoleCode; name: string; description: string }> = [
   {
+    code: RoleCode.ADMIN,
+    name: 'Administrator',
+    description:
+      'Institution-wide governance, coordinator & user creation, academic structure, reporting, and audit oversight',
+  },
+  {
     code: RoleCode.DEPARTMENT_COORDINATOR,
     name: 'Department Coordinator',
     description:
-      'Full institutional management, user & department administration, student review, reporting, and audit oversight',
+      'Scoped class coordinator managing assigned students, achievement verification, and scoped reports',
   },
   {
     code: RoleCode.STUDENT,

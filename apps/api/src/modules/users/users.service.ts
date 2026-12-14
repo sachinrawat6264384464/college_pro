@@ -30,7 +30,10 @@ import {
   UserQueryDto,
 } from './dto/users.dto';
 
-const ADMIN_PROTECTED_ROLES = new Set<RoleCode>([RoleCode.DEPARTMENT_COORDINATOR]);
+const ADMIN_PROTECTED_ROLES = new Set<RoleCode>([
+  RoleCode.ADMIN,
+  RoleCode.DEPARTMENT_COORDINATOR,
+]);
 
 const USER_PUBLIC_SELECT = {
   id: true,
@@ -266,10 +269,10 @@ export class UsersService {
 
     if (
       targetUserId === actor.userId &&
-      !nextRoles.includes(RoleCode.DEPARTMENT_COORDINATOR) &&
-      previousRoles.includes(RoleCode.DEPARTMENT_COORDINATOR)
+      !nextRoles.includes(RoleCode.ADMIN) &&
+      previousRoles.includes(RoleCode.ADMIN)
     ) {
-      throw new BadRequestException('You cannot remove your own DEPARTMENT_COORDINATOR role');
+      throw new BadRequestException('You cannot remove your own ADMIN role');
     }
 
     this.assertRoleManagementPrivilege(actor, nextRoles, previousRoles);
@@ -519,15 +522,15 @@ export class UsersService {
     actor: AuthenticatedUser,
     targetRoles: readonly RoleCode[],
   ): void {
-    const isCoordinator = actor.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
-    if (isCoordinator) {
+    const isAdmin = actor.roles.includes(RoleCode.ADMIN);
+    if (isAdmin) {
       return;
     }
 
     const targetsProtectedRole = targetRoles.some((r) => ADMIN_PROTECTED_ROLES.has(r));
     if (targetsProtectedRole) {
       throw new ForbiddenException(
-        'Only Department Coordinators may modify Department Coordinator accounts',
+        'Only Admins may modify Admin or Department Coordinator accounts',
       );
     }
   }
@@ -537,8 +540,8 @@ export class UsersService {
     nextRoles: readonly RoleCode[],
     previousRoles: readonly RoleCode[],
   ): void {
-    const isCoordinator = actor.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
-    if (isCoordinator) {
+    const isAdmin = actor.roles.includes(RoleCode.ADMIN);
+    if (isAdmin) {
       return;
     }
 
@@ -547,7 +550,7 @@ export class UsersService {
     );
     if (touchesProtected) {
       throw new ForbiddenException(
-        'Only Department Coordinators may assign or modify Department Coordinator roles',
+        'Only Admins may assign or modify Admin or Department Coordinator roles',
       );
     }
   }

@@ -5,7 +5,7 @@ import { StudentsManager } from '@/features/core/components/students-manager';
 export default function StudentsPage() {
   return (
     <ProtectedRoute
-      allowedRoles={[RoleCode.DEPARTMENT_COORDINATOR]}
+      allowedRoles={[RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR]}
     >
       <StudentsManager />
     </ProtectedRoute>

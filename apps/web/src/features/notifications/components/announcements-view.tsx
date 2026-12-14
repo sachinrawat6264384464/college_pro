@@ -48,6 +48,7 @@ import { formatRoleLabel } from '@/lib/navigation';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
 
 const ALL_TARGET_ROLES: readonly RoleCode[] = [
+  RoleCode.ADMIN,
   RoleCode.DEPARTMENT_COORDINATOR,
   RoleCode.STUDENT,
 ];
@@ -67,7 +68,7 @@ function AnnouncementStatusBadge({ status }: { status: AnnouncementStatus }) {
 
 export function AnnouncementsView() {
   const actor = useAuthStore((state) => state.user);
-  const isGlobalAdmin = hasAnyRole(actor, [RoleCode.DEPARTMENT_COORDINATOR]);
+  const isGlobalAdmin = hasAnyRole(actor, [RoleCode.ADMIN]);
   const canManage = isGlobalAdmin;
 
   const [tab, setTab] = useState<'feed' | 'manage'>('feed');

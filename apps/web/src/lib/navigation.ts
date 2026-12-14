@@ -31,7 +31,13 @@ export interface NavSection {
   items: readonly NavItem[];
 }
 
-const ALL_ROLES: readonly RoleCode[] = [RoleCode.DEPARTMENT_COORDINATOR, RoleCode.STUDENT];
+const ALL_ROLES: readonly RoleCode[] = [
+  RoleCode.ADMIN,
+  RoleCode.DEPARTMENT_COORDINATOR,
+  RoleCode.STUDENT,
+];
+const ADMIN_ROLES: readonly RoleCode[] = [RoleCode.ADMIN];
+const STAFF_ROLES: readonly RoleCode[] = [RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR];
 
 export const NAVIGATION_SECTIONS: readonly NavSection[] = [
   {
@@ -56,14 +62,14 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'User Directory',
         href: '/users',
         icon: Users,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: ADMIN_ROLES,
       },
       {
         id: 'departments',
         label: 'Departments',
         href: '/departments',
         icon: Building2,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: ADMIN_ROLES,
       },
       {
         id: 'academic',
@@ -77,14 +83,14 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'Coordinators',
         href: '/coordinators',
         icon: UserCog,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: ADMIN_ROLES,
       },
       {
         id: 'students',
         label: 'Students',
         href: '/students',
         icon: GraduationCap,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: STAFF_ROLES,
       },
     ],
   },
@@ -104,21 +110,21 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'Submissions',
         href: '/submissions/directory',
         icon: FileCheck2,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: STAFF_ROLES,
       },
       {
         id: 'reviews',
         label: 'Review Queue',
         href: '/reviews',
         icon: CheckSquare,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: STAFF_ROLES,
       },
       {
         id: 'reports',
         label: 'Reports & Exports',
         href: '/reports',
         icon: FileSpreadsheet,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: STAFF_ROLES,
       },
     ],
   },
@@ -145,7 +151,7 @@ export const NAVIGATION_SECTIONS: readonly NavSection[] = [
         label: 'Audit & Security',
         href: '/audit',
         icon: ShieldCheck,
-        allowedRoles: [RoleCode.DEPARTMENT_COORDINATOR],
+        allowedRoles: ADMIN_ROLES,
       },
       {
         id: 'profile',
@@ -171,6 +177,7 @@ export function filterNavigationForRoles(roles: readonly RoleCode[]): NavSection
 }
 
 const ROLE_LABELS: Record<RoleCode, string> = {
+  [RoleCode.ADMIN]: 'Administrator',
   [RoleCode.DEPARTMENT_COORDINATOR]: 'Department Coordinator',
   [RoleCode.STUDENT]: 'Student',
 };

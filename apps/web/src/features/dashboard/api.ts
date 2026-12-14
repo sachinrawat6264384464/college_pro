@@ -211,9 +211,14 @@ export const dashboardApi = {
 
   async getCoordinatorMyStudents(
     limit = 5,
+    semesterId?: string,
   ): Promise<ListWithMeta<CoordinatorAssignedStudentItem>> {
+    const search = new URLSearchParams({ limit: String(limit) });
+    if (semesterId) {
+      search.set('semesterId', semesterId);
+    }
     const res = await apiFetch<CoordinatorAssignedStudentItem[]>(
-      `/coordinators/my-students?limit=${limit}`,
+      `/coordinators/my-students?${search.toString()}`,
     );
     return { items: res.data, meta: res.meta ?? defaultMeta(res.data.length) };
   },
@@ -313,6 +318,7 @@ export async function fetchSubmissionBreakdown(
 
 export function resolvePrimaryDashboardRole(roles: readonly RoleCode[]): RoleCode | null {
   const priority: readonly RoleCode[] = [
+    'ADMIN' as RoleCode,
     'DEPARTMENT_COORDINATOR' as RoleCode,
     'STUDENT' as RoleCode,
   ];

@@ -66,7 +66,7 @@ export class DepartmentsController {
 
   @Get(':id/statistics')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.ACADEMIC_READ)
   @CheckScope({
     accessType: 'READ',
@@ -82,7 +82,7 @@ export class DepartmentsController {
   }
 
   @Post()
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Create a department' })
   async create(
@@ -94,7 +94,7 @@ export class DepartmentsController {
   }
 
   @Patch(':id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Update department details' })
   async update(
@@ -107,7 +107,7 @@ export class DepartmentsController {
   }
 
   @Patch(':id/hod')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
   @ApiOperation({ summary: 'Assign or unassign Department HOD' })
   async assignHod(

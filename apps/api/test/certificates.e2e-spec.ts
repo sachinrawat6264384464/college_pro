@@ -38,6 +38,7 @@ describe('CertificatesModule (e2e)', () => {
   const semActiveId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const catCertReqId = 'c2c2c2c2-c2c2-42c2-82c2-c2c2c2c2c2c2';
 
+  const adminUserId = '10101010-1010-4010-8010-101010101010';
   const coordCsAUserId = '30303030-3030-4030-8030-303030303030';
   const stuAUserId = '50505050-5050-4050-8050-505050505050';
   const stuBUserId = '60606060-6060-4060-8060-606060606060';
@@ -52,6 +53,7 @@ describe('CertificatesModule (e2e)', () => {
   const enrMechId = 'e5e5e5e5-e5e5-45e5-85e5-e5e5e5e5e5e5';
 
   const users = new Map<string, { id: string; email: string; fullName: string; roles: RoleCode[] }>([
+    [adminUserId, { id: adminUserId, email: 'admin@college.edu', fullName: 'Admin User', roles: [RoleCode.ADMIN] }],
     [coordCsAUserId, { id: coordCsAUserId, email: 'coord.csa@college.edu', fullName: 'Coord A', roles: [RoleCode.DEPARTMENT_COORDINATOR] }],
     [stuAUserId, { id: stuAUserId, email: 'stua@college.edu', fullName: 'Student A', roles: [RoleCode.STUDENT] }],
     [stuBUserId, { id: stuBUserId, email: 'stub@college.edu', fullName: 'Student B', roles: [RoleCode.STUDENT] }],
@@ -546,11 +548,12 @@ describe('CertificatesModule (e2e)', () => {
     expect(certificates).toHaveLength(0);
   });
 
-  it('enforces upload -> duplicate SHA-256 warning -> signed download -> anti-IDOR & Coordinator archive', async () => {
+  it('enforces upload -> duplicate SHA-256 warning -> signed download -> anti-IDOR & Admin archive', async () => {
     const stuAToken = await tokenFor(stuAUserId);
     const stuBToken = await tokenFor(stuBUserId);
     const stuMechToken = await tokenFor(stuMechUserId);
     const coordToken = await tokenFor(coordCsAUserId);
+    const adminToken = await tokenFor(adminUserId);
 
     // Student A and Student B create submissions
     const subARes = await request(app.getHttpServer())
@@ -662,12 +665,25 @@ describe('CertificatesModule (e2e)', () => {
       .set('Authorization', `Bearer ${coordToken}`)
       .expect(200);
     expect(dupCoord.body.data.matchCount).toBe(1);
-    expect(dupCoord.body.data.matches[0].student.enrollmentNumber).toBe('2026CSE002');
+    expect(dupCoord.body.data.matches[0].student).toBeNull();
 
-    // Coordinator can archive Cert A non-destructively (201) without deleting historical link
-    const archived = await request(app.getHttpServer())
+    const dupAdmin = await request(app.getHttpServer())
+      .get(`/api/v1/certificates/${certAId}/duplicates`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(dupAdmin.body.data.matchCount).toBe(1);
+    expect(dupAdmin.body.data.matches[0].student.enrollmentNumber).toBe('2026CSE002');
+
+    // Coordinator cannot administratively archive (403); Admin archives Cert A non-destructively (201)
+    await request(app.getHttpServer())
       .post(`/api/v1/certificates/${certAId}/archive`)
       .set('Authorization', `Bearer ${coordToken}`)
+      .send({ reason: 'Coordinator override denied' })
+      .expect(403);
+
+    const archived = await request(app.getHttpServer())
+      .post(`/api/v1/certificates/${certAId}/archive`)
+      .set('Authorization', `Bearer ${adminToken}`)
       .send({ reason: 'Audit verification completed' })
       .expect(201);
     expect(archived.body.data.verificationStatus).toBe(CertificateVerificationStatus.ARCHIVED);

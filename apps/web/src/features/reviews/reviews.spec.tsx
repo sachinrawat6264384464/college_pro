@@ -198,7 +198,7 @@ describe('Approval Workflow Screens', () => {
     });
   });
 
-  it('supports Coordinator Override with mandatory reason + confirmation and hides review actions for Student', async () => {
+  it('supports Admin Override with mandatory reason + confirmation and hides review actions for Student and Override for Coordinator', async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -219,8 +219,15 @@ describe('Approval Workflow Screens', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     unmount();
 
-    // Coordinator executes Override with mandatory reason + ConfirmDialog
+    // Coordinator can review but cannot execute Admin Override
     setActor(RoleCode.DEPARTMENT_COORDINATOR);
+    const { unmount: unmountCoord } = renderWithQuery(<ReviewDetailView submissionId="sub-1" />);
+    await screen.findByText('IEEE Robotics Finals');
+    expect(screen.queryByRole('button', { name: 'Admin Override' })).not.toBeInTheDocument();
+    unmountCoord();
+
+    // Admin executes Override with mandatory reason + ConfirmDialog
+    setActor(RoleCode.ADMIN);
     renderWithQuery(<ReviewDetailView submissionId="sub-1" />);
     await user.click(await screen.findByRole('button', { name: 'Admin Override' }));
 

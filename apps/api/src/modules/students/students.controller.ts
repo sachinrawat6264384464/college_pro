@@ -77,8 +77,10 @@ export class StudentsController {
   }
 
   @Post('bulk-import/preview')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({ accessType: 'WRITE', allowCoordinatorWrite: true })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -88,17 +90,20 @@ export class StudentsController {
   @ApiOperation({ summary: 'Dry-run validation preview for CSV/XLSX bulk student import' })
   async bulkImportPreview(
     @CurrentUser() user: AuthenticatedUser,
+    @CurrentScope() scope: ResolvedAccessScope,
     @UploadedFile() file?: Express.Multer.File,
   ) {
     if (!file) {
       throw new BadRequestException('Import file is required');
     }
-    return this.bulkImportService.preview(user.institutionId, file.buffer, file.originalname);
+    return this.bulkImportService.preview(user.institutionId, file.buffer, file.originalname, scope);
   }
 
   @Post('bulk-import/commit')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({ accessType: 'WRITE', allowCoordinatorWrite: true })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -108,6 +113,7 @@ export class StudentsController {
   @ApiOperation({ summary: 'All-or-nothing transactional commit for CSV/XLSX bulk student import' })
   async bulkImportCommit(
     @CurrentUser() user: AuthenticatedUser,
+    @CurrentScope() scope: ResolvedAccessScope,
     @Body() options: BulkImportCommitOptionsDto,
     @Req() req: Request,
     @UploadedFile() file?: Express.Multer.File,
@@ -121,12 +127,13 @@ export class StudentsController {
       file.originalname,
       options,
       extractRequestClientMeta(req),
+      scope,
     );
   }
 
   @Get()
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_READ)
   @CheckScope({
     accessType: 'READ',
@@ -161,21 +168,30 @@ export class StudentsController {
   }
 
   @Post()
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({ accessType: 'WRITE', allowCoordinatorWrite: true })
   @ApiOperation({ summary: 'Create a student account, profile, and initial enrollment' })
   async create(
     @CurrentUser() user: AuthenticatedUser,
+    @CurrentScope() scope: ResolvedAccessScope,
     @Body() dto: CreateStudentDto,
     @Req() req: Request,
   ) {
-    return this.studentsService.create(user, dto, extractRequestClientMeta(req));
+    return this.studentsService.create(user, dto, extractRequestClientMeta(req), scope);
   }
 
   @Patch(':id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
-  @ApiOperation({ summary: 'Admin update of student profile details' })
+  @CheckScope({
+    accessType: 'WRITE',
+    allowCoordinatorWrite: true,
+    paramMap: { studentId: 'id' },
+  })
+  @ApiOperation({ summary: 'Admin or scoped coordinator update of student profile details' })
   async update(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -186,21 +202,40 @@ export class StudentsController {
   }
 
   @Post(':id/enrollments')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({
+    accessType: 'WRITE',
+    allowCoordinatorWrite: true,
+    paramMap: { studentId: 'id' },
+  })
   @ApiOperation({ summary: 'Promote/enroll student into next semester/year while preserving history' })
   async promoteEnrollment(
     @CurrentUser() user: AuthenticatedUser,
+    @CurrentScope() scope: ResolvedAccessScope,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: PromoteStudentEnrollmentDto,
     @Req() req: Request,
   ) {
-    return this.studentsService.promoteEnrollment(user, id, dto, extractRequestClientMeta(req));
+    return this.studentsService.promoteEnrollment(
+      user,
+      id,
+      dto,
+      extractRequestClientMeta(req),
+      scope,
+    );
   }
 
   @Patch(':id/status')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({
+    accessType: 'WRITE',
+    allowCoordinatorWrite: true,
+    paramMap: { studentId: 'id' },
+  })
   @ApiOperation({ summary: 'Update student lifecycle status (ACTIVE/GRADUATED/SUSPENDED/DROPPED/ARCHIVED)' })
   async updateStatus(
     @CurrentUser() user: AuthenticatedUser,
@@ -212,8 +247,14 @@ export class StudentsController {
   }
 
   @Delete(':id')
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
   @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({
+    accessType: 'WRITE',
+    allowCoordinatorWrite: true,
+    paramMap: { studentId: 'id' },
+  })
   @ApiOperation({ summary: 'Soft-delete / archive student profile and deactivate account' })
   async archive(
     @CurrentUser() user: AuthenticatedUser,

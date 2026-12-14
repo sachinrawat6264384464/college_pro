@@ -31,20 +31,26 @@ const ACADEMIC_YEAR_SPECS = [
   {
     label: '2nd Year',
     isCurrent: true,
-    semesterNumber: 3,
-    semesterName: '2nd Year - Semester 3',
+    semesters: [
+      { number: 3, name: '2nd Year - Semester 3' },
+      { number: 4, name: '2nd Year - Semester 4' },
+    ],
   },
   {
     label: '3rd Year',
     isCurrent: false,
-    semesterNumber: 5,
-    semesterName: '3rd Year - Semester 5',
+    semesters: [
+      { number: 5, name: '3rd Year - Semester 5' },
+      { number: 6, name: '3rd Year - Semester 6' },
+    ],
   },
   {
     label: '4th Year',
     isCurrent: false,
-    semesterNumber: 7,
-    semesterName: '4th Year - Semester 7',
+    semesters: [
+      { number: 7, name: '4th Year - Semester 7' },
+      { number: 8, name: '4th Year - Semester 8' },
+    ],
   },
 ] as const;
 
@@ -130,13 +136,21 @@ const ROLE_USERS: Array<{
   roleTitle: string;
   roleDescription: string;
 }> = [
+  {
+    role: RoleCode.ADMIN,
+    email: 'admin@college.edu',
+    fullName: 'Dr. Rameshwar Prasad (Admin)',
+    roleTitle: 'Administrator',
+    roleDescription:
+      'Institution-wide governance, coordinator & user creation, academic structure, reporting, and audit oversight',
+  },
   ...COORDINATOR_SEED_ACCOUNTS.map((coord) => ({
     role: RoleCode.DEPARTMENT_COORDINATOR,
     email: coord.email,
     fullName: coord.fullName,
     roleTitle: 'Department Coordinator',
     roleDescription:
-      'Full institutional management, user & department administration, student review, reporting, and audit oversight',
+      'Scoped class coordinator managing assigned students, achievement verification, and scoped reports',
   })),
   {
     role: RoleCode.STUDENT,
@@ -330,9 +344,9 @@ async function main(): Promise<void> {
     branchMap.set(branchSpec.code, branch.id);
   }
 
-  // 4. Only 3 Academic Years (2nd Year, 3rd Year, 4th Year) + active semester per year
+  // 4. Only 3 Academic Years (2nd Year, 3rd Year, 4th Year) + 2 Semesters per Year (Sem 3-8)
   const yearMap = new Map<string, string>();
-  const semesterByYearMap = new Map<string, string>();
+  const semesterByNumberMap = new Map<number, string>();
   for (const yearSpec of ACADEMIC_YEAR_SPECS) {
     const academicYear = await prisma.academicYear.upsert({
       where: {
@@ -354,36 +368,39 @@ async function main(): Promise<void> {
     });
     yearMap.set(yearSpec.label, academicYear.id);
 
-    const semester = await prisma.semester.upsert({
-      where: {
-        institutionId_academicYearId_number: {
+    for (const semSpec of yearSpec.semesters) {
+      const isEvenSem = semSpec.number % 2 === 0;
+      const semester = await prisma.semester.upsert({
+        where: {
+          institutionId_academicYearId_number: {
+            institutionId: institution.id,
+            academicYearId: academicYear.id,
+            number: semSpec.number,
+          },
+        },
+        update: {
+          name: semSpec.name,
+          status: SemesterStatus.ACTIVE,
+          allowLateSubmissions: true,
+          submissionDeadline: new Date(isEvenSem ? '2027-05-25T23:59:59.000Z' : '2026-12-28T23:59:59.000Z'),
+          lateSubmissionUntil: new Date(isEvenSem ? '2027-05-31T23:59:59.000Z' : '2026-12-31T23:59:59.000Z'),
+          deletedAt: null,
+        },
+        create: {
           institutionId: institution.id,
           academicYearId: academicYear.id,
-          number: yearSpec.semesterNumber,
+          number: semSpec.number,
+          name: semSpec.name,
+          startDate: new Date(isEvenSem ? '2027-01-01T00:00:00.000Z' : '2026-08-01T00:00:00.000Z'),
+          endDate: new Date(isEvenSem ? '2027-06-30T00:00:00.000Z' : '2026-12-31T00:00:00.000Z'),
+          submissionDeadline: new Date(isEvenSem ? '2027-05-25T23:59:59.000Z' : '2026-12-28T23:59:59.000Z'),
+          allowLateSubmissions: true,
+          lateSubmissionUntil: new Date(isEvenSem ? '2027-05-31T23:59:59.000Z' : '2026-12-31T23:59:59.000Z'),
+          status: SemesterStatus.ACTIVE,
         },
-      },
-      update: {
-        name: yearSpec.semesterName,
-        status: SemesterStatus.ACTIVE,
-        allowLateSubmissions: true,
-        submissionDeadline: new Date('2026-12-28T23:59:59.000Z'),
-        lateSubmissionUntil: new Date('2026-12-31T23:59:59.000Z'),
-        deletedAt: null,
-      },
-      create: {
-        institutionId: institution.id,
-        academicYearId: academicYear.id,
-        number: yearSpec.semesterNumber,
-        name: yearSpec.semesterName,
-        startDate: new Date('2026-08-01T00:00:00.000Z'),
-        endDate: new Date('2026-12-31T00:00:00.000Z'),
-        submissionDeadline: new Date('2026-12-28T23:59:59.000Z'),
-        allowLateSubmissions: true,
-        lateSubmissionUntil: new Date('2026-12-31T23:59:59.000Z'),
-        status: SemesterStatus.ACTIVE,
-      },
-    });
-    semesterByYearMap.set(yearSpec.label, semester.id);
+      });
+      semesterByNumberMap.set(semSpec.number, semester.id);
+    }
   }
 
   // 5. Sections for every Year x Branch (3 years x 3 branches = 9 sections)
@@ -454,7 +471,7 @@ async function main(): Promise<void> {
   const defaultYearId = yearMap.get('2nd Year')!;
   const defaultBranchId = branchMap.get('IT1')!;
   const defaultSectionId = sectionMap.get('2nd Year:IT1')!;
-  const defaultSemesterId = semesterByYearMap.get('2nd Year')!;
+  const defaultSemesterId = semesterByNumberMap.get(3)!;
 
   const studentProfile = await prisma.studentProfile.upsert({
     where: { userId: studentUserId },
@@ -477,7 +494,7 @@ async function main(): Promise<void> {
   // Remove any obsolete demo enrollments pointing outside 2nd/3rd/4th Year or outside IT1/IT2/DS
   const validYearIds = [...yearMap.values()];
   const validBranchIds = [...branchMap.values()];
-  const validSemesterIds = [...semesterByYearMap.values()];
+  const validSemesterIds = [...semesterByNumberMap.values()];
 
   const currentEnrollment = await prisma.studentEnrollment.upsert({
     where: {
@@ -563,7 +580,7 @@ async function main(): Promise<void> {
     where: { institutionId: institution.id, id: { notIn: validDeptIds } },
   });
 
-  const keepEmails = [...validCoordEmails, 'student@college.edu'];
+  const keepEmails = ['admin@college.edu', ...validCoordEmails, 'student@college.edu'];
   const obsoleteUsers = await prisma.user.findMany({
     where: { institutionId: institution.id, email: { notIn: keepEmails } },
     select: { id: true },

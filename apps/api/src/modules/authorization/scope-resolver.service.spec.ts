@@ -23,20 +23,50 @@ describe('ScopeResolverService', () => {
     service = new ScopeResolverService(mockPrisma as unknown as PrismaService);
   });
 
-  it('resolves institution-wide read and write access for DEPARTMENT_COORDINATOR', async () => {
-    mockPrisma.coordinatorAssignment.findMany.mockResolvedValueOnce([]);
-    const scope = await service.resolveForUser({
+  it('resolves institution-wide read and write access for ADMIN and strict isolation for DEPARTMENT_COORDINATOR', async () => {
+    const adminScope = await service.resolveForUser({
+      userId: 'admin-1',
+      institutionId: 'inst-1',
+      email: 'admin@college.edu',
+      roles: [RoleCode.ADMIN],
+    });
+
+    expect(adminScope.isGlobalRead).toBe(true);
+    expect(adminScope.isGlobalWrite).toBe(true);
+    expect(service.buildEnrollmentWhereFilter(adminScope)).toEqual({
+      deletedAt: null,
+      student: { institutionId: 'inst-1', deletedAt: null },
+    });
+
+    mockPrisma.coordinatorAssignment.findMany.mockResolvedValueOnce([
+      {
+        id: 'assign-1',
+        departmentId: 'dept-it',
+        branchId: 'branch-it1',
+        academicYearId: 'year-2nd',
+        sectionId: 'sec-a',
+      },
+    ]);
+    const coordScope = await service.resolveForUser({
       userId: 'coord-1',
       institutionId: 'inst-1',
       email: 'coord@college.edu',
       roles: [RoleCode.DEPARTMENT_COORDINATOR],
     });
 
-    expect(scope.isGlobalRead).toBe(true);
-    expect(scope.isGlobalWrite).toBe(true);
-    expect(service.buildEnrollmentWhereFilter(scope)).toEqual({
+    expect(coordScope.isGlobalRead).toBe(false);
+    expect(coordScope.isGlobalWrite).toBe(false);
+    expect(service.buildEnrollmentWhereFilter(coordScope)).toEqual({
       deletedAt: null,
       student: { institutionId: 'inst-1', deletedAt: null },
+      OR: [
+        {
+          branch: { program: { departmentId: 'dept-it' } },
+          branchId: 'branch-it1',
+          academicYearId: 'year-2nd',
+          sectionId: 'sec-a',
+        },
+      ],
     });
   });
 

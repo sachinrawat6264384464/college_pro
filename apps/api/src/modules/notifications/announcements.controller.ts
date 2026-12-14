@@ -40,7 +40,7 @@ export class AnnouncementsController {
 
   @Post()
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ANNOUNCEMENTS_MANAGE)
   @CheckScope({ accessType: 'READ', allowHodRead: true, allowCoordinatorRead: false, allowFacultyRead: false })
   @ApiOperation({ summary: 'Create an institutional (Admin) or department-scoped (HOD) announcement' })
@@ -55,7 +55,7 @@ export class AnnouncementsController {
 
   @Patch(':id')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ANNOUNCEMENTS_MANAGE)
   @CheckScope({ accessType: 'READ', allowHodRead: true, allowCoordinatorRead: false, allowFacultyRead: false })
   @ApiOperation({ summary: 'Edit a DRAFT or SCHEDULED announcement within authorized scope' })
@@ -71,7 +71,7 @@ export class AnnouncementsController {
 
   @Post(':id/publish')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ANNOUNCEMENTS_MANAGE)
   @CheckScope({ accessType: 'READ', allowHodRead: true, allowCoordinatorRead: false, allowFacultyRead: false })
   @ApiOperation({ summary: 'Publish immediately or schedule an announcement' })
@@ -87,7 +87,7 @@ export class AnnouncementsController {
 
   @Post(':id/archive')
   @UseGuards(ScopeGuard)
-  @Roles(RoleCode.DEPARTMENT_COORDINATOR)
+  @Roles(RoleCode.ADMIN)
   @RequirePermissions(PermissionCode.ANNOUNCEMENTS_MANAGE)
   @CheckScope({ accessType: 'READ', allowHodRead: true, allowCoordinatorRead: false, allowFacultyRead: false })
   @ApiOperation({ summary: 'Archive an announcement non-destructively' })
