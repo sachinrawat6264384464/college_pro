@@ -68,7 +68,7 @@ export function AppShell({
         <main
           id="main-content"
           className={cn(
-            'mx-auto w-full max-w-7xl flex-1 p-4 transition-transform duration-700 ease-out sm:p-6 lg:p-8',
+            'mx-auto w-full max-w-7xl flex-1 p-4 transition-transform duration-300 ease-out sm:p-6 lg:p-8',
             postLoginLiquidReveal ? 'scale-[0.97]' : 'scale-100',
           )}
         >

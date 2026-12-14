@@ -80,110 +80,114 @@ export class AuthService {
 
     const passwordValid = await verifyPassword(user.passwordHash, dto.password);
     if (!passwordValid) {
-      await this.prisma.loginHistory.create({
-        data: {
+      await Promise.all([
+        this.prisma.loginHistory.create({
+          data: {
+            userId: user.id,
+            emailAttempt: normalizedEmail,
+            success: false,
+            failureReason: 'INVALID_PASSWORD',
+            ipAddress: meta.ipAddress ?? null,
+            userAgent: meta.userAgent ?? null,
+          },
+        }),
+        this.auditService.recordSecurityEvent({
+          institutionId: user.institutionId,
           userId: user.id,
-          emailAttempt: normalizedEmail,
-          success: false,
-          failureReason: 'INVALID_PASSWORD',
+          eventType: 'LOGIN_FAILED_INVALID_PASSWORD',
+          severity: 'LOW',
+          details: { email: normalizedEmail },
           ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
-        },
-      });
-      await this.auditService.recordSecurityEvent({
-        institutionId: user.institutionId,
-        userId: user.id,
-        eventType: 'LOGIN_FAILED_INVALID_PASSWORD',
-        severity: 'LOW',
-        details: { email: normalizedEmail },
-        ipAddress: meta.ipAddress ?? null,
-      });
+        }),
+      ]);
       throw new UnauthorizedException('Invalid email or password');
     }
 
     if (!user.isActive || !user.institution.isActive || user.institution.deletedAt !== null) {
-      await this.prisma.loginHistory.create({
-        data: {
+      await Promise.all([
+        this.prisma.loginHistory.create({
+          data: {
+            userId: user.id,
+            emailAttempt: normalizedEmail,
+            success: false,
+            failureReason: 'ACCOUNT_INACTIVE',
+            ipAddress: meta.ipAddress ?? null,
+            userAgent: meta.userAgent ?? null,
+          },
+        }),
+        this.auditService.recordSecurityEvent({
+          institutionId: user.institutionId,
           userId: user.id,
-          emailAttempt: normalizedEmail,
-          success: false,
-          failureReason: 'ACCOUNT_INACTIVE',
+          eventType: 'LOGIN_BLOCKED_INACTIVE_ACCOUNT',
+          severity: 'MEDIUM',
+          details: { email: normalizedEmail },
           ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
-        },
-      });
-      await this.auditService.recordSecurityEvent({
-        institutionId: user.institutionId,
-        userId: user.id,
-        eventType: 'LOGIN_BLOCKED_INACTIVE_ACCOUNT',
-        severity: 'MEDIUM',
-        details: { email: normalizedEmail },
-        ipAddress: meta.ipAddress ?? null,
-      });
+        }),
+      ]);
       throw new ForbiddenException('Account is inactive. Please contact your administrator.');
     }
 
     const roles = this.extractRoles(user.userRoles);
     const expiresAt = this.computeRefreshExpiry();
     const sessionId = randomUUID();
-    const refreshToken = await this.signRefreshToken({
-      sub: user.id,
-      inst: user.institutionId,
-      sid: sessionId,
-      jti: generateOpaqueToken(16),
-      type: 'refresh',
-    });
+    const [refreshToken, accessToken] = await Promise.all([
+      this.signRefreshToken({
+        sub: user.id,
+        inst: user.institutionId,
+        sid: sessionId,
+        jti: generateOpaqueToken(16),
+        type: 'refresh',
+      }),
+      this.signAccessToken({
+        sub: user.id,
+        inst: user.institutionId,
+        sid: sessionId,
+        type: 'access',
+      }),
+    ]);
     const refreshHash = await hashSessionSecret(refreshToken);
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.userSession.create({
-        data: {
-          id: sessionId,
-          userId: user.id,
-          refreshTokenHash: refreshHash,
-          ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
-          expiresAt,
-        },
-      });
-
       const now = new Date();
-      await tx.user.update({
-        where: { id: user.id },
-        data: { lastLoginAt: now },
-      });
-
-      await tx.loginHistory.create({
-        data: {
-          userId: user.id,
-          emailAttempt: normalizedEmail,
-          success: true,
-          ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
-        },
-      });
-
-      await this.auditService.record(
-        {
-          institutionId: user.institutionId,
-          actorId: user.id,
-          action: 'AUTH_LOGIN_SUCCESS',
-          entityType: 'UserSession',
-          entityId: sessionId,
-          afterState: { roles },
-          ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
-          requestId: meta.requestId ?? null,
-        },
-        tx,
-      );
-    });
-
-    const accessToken = await this.signAccessToken({
-      sub: user.id,
-      inst: user.institutionId,
-      sid: sessionId,
-      type: 'access',
+      await Promise.all([
+        tx.userSession.create({
+          data: {
+            id: sessionId,
+            userId: user.id,
+            refreshTokenHash: refreshHash,
+            ipAddress: meta.ipAddress ?? null,
+            userAgent: meta.userAgent ?? null,
+            expiresAt,
+          },
+        }),
+        tx.user.update({
+          where: { id: user.id },
+          data: { lastLoginAt: now },
+        }),
+        tx.loginHistory.create({
+          data: {
+            userId: user.id,
+            emailAttempt: normalizedEmail,
+            success: true,
+            ipAddress: meta.ipAddress ?? null,
+            userAgent: meta.userAgent ?? null,
+          },
+        }),
+        this.auditService.record(
+          {
+            institutionId: user.institutionId,
+            actorId: user.id,
+            action: 'AUTH_LOGIN_SUCCESS',
+            entityType: 'UserSession',
+            entityId: sessionId,
+            afterState: { roles },
+            ipAddress: meta.ipAddress ?? null,
+            userAgent: meta.userAgent ?? null,
+            requestId: meta.requestId ?? null,
+          },
+          tx,
+        ),
+      ]);
     });
 
     return {
@@ -265,46 +269,49 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token reuse detected; all sessions revoked');
     }
 
-    const newRefreshToken = await this.signRefreshToken({
-      sub: session.user.id,
-      inst: session.user.institutionId,
-      sid: session.id,
-      jti: generateOpaqueToken(16),
-      type: 'refresh',
-    });
-    const newRefreshHash = await hashSessionSecret(newRefreshToken);
     const newExpiresAt = this.computeRefreshExpiry();
+    const [newRefreshToken, accessToken] = await Promise.all([
+      this.signRefreshToken({
+        sub: session.user.id,
+        inst: session.user.institutionId,
+        sid: session.id,
+        jti: generateOpaqueToken(16),
+        type: 'refresh',
+      }),
+      this.signAccessToken({
+        sub: session.user.id,
+        inst: session.user.institutionId,
+        sid: session.id,
+        type: 'access',
+      }),
+    ]);
+    const newRefreshHash = await hashSessionSecret(newRefreshToken);
 
     await this.prisma.$transaction(async (tx) => {
-      await tx.userSession.update({
-        where: { id: session.id },
-        data: {
-          refreshTokenHash: newRefreshHash,
-          expiresAt: newExpiresAt,
-          ipAddress: meta.ipAddress ?? session.ipAddress,
-          userAgent: meta.userAgent ?? session.userAgent,
-        },
-      });
-      await this.auditService.record(
-        {
-          institutionId: session.user.institutionId,
-          actorId: session.userId,
-          action: 'AUTH_TOKEN_REFRESHED',
-          entityType: 'UserSession',
-          entityId: session.id,
-          ipAddress: meta.ipAddress ?? null,
-          userAgent: meta.userAgent ?? null,
-          requestId: meta.requestId ?? null,
-        },
-        tx,
-      );
-    });
-
-    const accessToken = await this.signAccessToken({
-      sub: session.user.id,
-      inst: session.user.institutionId,
-      sid: session.id,
-      type: 'access',
+      await Promise.all([
+        tx.userSession.update({
+          where: { id: session.id },
+          data: {
+            refreshTokenHash: newRefreshHash,
+            expiresAt: newExpiresAt,
+            ipAddress: meta.ipAddress ?? session.ipAddress,
+            userAgent: meta.userAgent ?? session.userAgent,
+          },
+        }),
+        this.auditService.record(
+          {
+            institutionId: session.user.institutionId,
+            actorId: session.userId,
+            action: 'AUTH_TOKEN_REFRESHED',
+            entityType: 'UserSession',
+            entityId: session.id,
+            ipAddress: meta.ipAddress ?? null,
+            userAgent: meta.userAgent ?? null,
+            requestId: meta.requestId ?? null,
+          },
+          tx,
+        ),
+      ]);
     });
 
     return {

@@ -34,7 +34,7 @@ export default function HomePage() {
 
   const handleOpenDashboard = async () => {
     setWelcomeSweep('to-left');
-    await new Promise<void>((resolve) => setTimeout(resolve, 1100));
+    await new Promise<void>((resolve) => setTimeout(resolve, 280));
     useUiStore.getState().triggerPostLoginLiquidReveal();
     router.push('/dashboard');
   };

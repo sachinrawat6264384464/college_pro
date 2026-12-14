@@ -344,7 +344,13 @@ describe('CertificatesService', () => {
   });
 
   it('CloudinaryCertificateStorageService returns 503 safely when unconfigured and signs URLs when configured', async () => {
-    const unconfigured = new CloudinaryCertificateStorageService(new ConfigService({}));
+    const unconfigured = new CloudinaryCertificateStorageService(
+      new ConfigService({
+        CLOUDINARY_CLOUD_NAME: '',
+        CLOUDINARY_API_KEY: '',
+        CLOUDINARY_API_SECRET: '',
+      }),
+    );
     expect(unconfigured.isConfigured()).toBe(false);
     await expect(
       unconfigured.upload({

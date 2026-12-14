@@ -57,17 +57,17 @@ export function SplitAuthPortal({
           nextMode === 'forgot' ? '/forgot-password' : `/login${savedLoginSearchRef.current}`;
         window.history.replaceState(null, '', nextUrl);
       }
-    }, 850);
+    }, 500);
     sweepTimerRef.current = setTimeout(() => {
       updateSweepDirection(null);
-    }, 1670);
+    }, 1080);
   };
 
   const handleSignInSuccessSweep = () =>
     new Promise<void>((resolve) => {
       setSweepMode('flood');
       updateSweepDirection('to-left');
-      setTimeout(resolve, 1400);
+      setTimeout(resolve, 380);
     });
 
   return (
