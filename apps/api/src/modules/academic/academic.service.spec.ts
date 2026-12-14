@@ -7,11 +7,16 @@ import { AcademicService } from './academic.service';
 
 describe('AcademicService', () => {
   const mockPrisma = {
-    campus: { findFirst: jest.fn(), create: jest.fn() },
-    department: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    campus: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    department: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), count: jest.fn() },
+    program: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    branch: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), count: jest.fn() },
+    section: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), count: jest.fn() },
     user: { findFirst: jest.fn() },
-    academicYear: { findFirst: jest.fn(), updateMany: jest.fn(), create: jest.fn() },
-    semester: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn() },
+    academicYear: { findFirst: jest.fn(), updateMany: jest.fn(), create: jest.fn(), update: jest.fn() },
+    semester: { findFirst: jest.fn(), create: jest.fn(), update: jest.fn(), count: jest.fn() },
+    studentEnrollment: { count: jest.fn() },
+    coordinatorAssignment: { count: jest.fn() },
     $transaction: jest.fn(),
   };
 
@@ -113,6 +118,103 @@ describe('AcademicService', () => {
     expect(closed.status).toBe(SemesterStatus.CLOSED);
     expect(mockAudit.record).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'SEMESTER_CLOSED', entityId: 'sem-1' }),
+      mockPrisma,
+    );
+  });
+
+  it('blocks archiving campus, program, branch, or current academic year with active dependents and audits clean archive', async () => {
+    const superAdmin: AuthenticatedUser = {
+      userId: 'sa-1',
+      institutionId: 'inst-1',
+      email: 'sa@college.edu',
+      roles: [RoleCode.SUPER_ADMIN],
+    };
+
+    mockPrisma.campus.findFirst.mockResolvedValue({ id: 'camp-1', isActive: true });
+    mockPrisma.department.count.mockResolvedValueOnce(1);
+    await expect(service.archiveCampus(superAdmin, 'camp-1', {})).rejects.toThrow(ConflictException);
+
+    mockPrisma.department.count.mockResolvedValueOnce(0);
+    mockPrisma.campus.update.mockResolvedValue({ id: 'camp-1', isActive: false });
+    const campRes = await service.archiveCampus(superAdmin, 'camp-1', {});
+    expect(campRes.id).toBe('camp-1');
+    expect(mockAudit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'CAMPUS_ARCHIVED', entityId: 'camp-1' }),
+      mockPrisma,
+    );
+
+    mockPrisma.program.findFirst.mockResolvedValue({ id: 'prog-1', isActive: true });
+    mockPrisma.branch.count.mockResolvedValueOnce(2);
+    await expect(service.archiveProgram(admin, 'prog-1', {})).rejects.toThrow(ConflictException);
+
+    mockPrisma.branch.findFirst.mockResolvedValue({ id: 'br-1', isActive: true });
+    mockPrisma.section.count.mockResolvedValueOnce(0);
+    mockPrisma.studentEnrollment.count.mockResolvedValueOnce(1);
+    mockPrisma.coordinatorAssignment.count.mockResolvedValueOnce(0);
+    await expect(service.archiveBranch(admin, 'br-1', {})).rejects.toThrow(ConflictException);
+
+    mockPrisma.academicYear.findFirst.mockResolvedValue({
+      id: 'ay-curr',
+      label: '2026-2027',
+      isCurrent: true,
+    });
+    await expect(service.archiveAcademicYear(admin, 'ay-curr', {})).rejects.toThrow(
+      ConflictException,
+    );
+
+    mockPrisma.section.findFirst.mockResolvedValue({
+      id: 'sec-1',
+      branchId: 'br-1',
+      academicYearId: 'ay-1',
+      name: 'A',
+      capacity: 60,
+      isActive: true,
+    });
+    mockPrisma.studentEnrollment.count.mockResolvedValueOnce(0);
+    mockPrisma.coordinatorAssignment.count.mockResolvedValueOnce(0);
+    mockPrisma.section.update.mockResolvedValue({ id: 'sec-1', isActive: false });
+    const secRes = await service.archiveSection(admin, 'sec-1', {});
+    expect(secRes.id).toBe('sec-1');
+    expect(mockAudit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'SECTION_ARCHIVED', entityId: 'sec-1' }),
+      mockPrisma,
+    );
+  });
+
+  it('updates section capacity cleanly with audit trail and rejects duplicate section rename', async () => {
+    mockPrisma.section.findFirst
+      .mockResolvedValueOnce({
+        id: 'sec-1',
+        branchId: 'br-1',
+        academicYearId: 'ay-1',
+        name: 'A',
+        capacity: 60,
+        isActive: true,
+      })
+      .mockResolvedValueOnce({ id: 'sec-2' });
+
+    await expect(
+      service.updateSection(admin, 'sec-1', { name: 'B' }, {}),
+    ).rejects.toThrow(ConflictException);
+
+    mockPrisma.section.findFirst.mockResolvedValueOnce({
+      id: 'sec-1',
+      branchId: 'br-1',
+      academicYearId: 'ay-1',
+      name: 'A',
+      capacity: 60,
+      isActive: true,
+    });
+    mockPrisma.section.update.mockResolvedValue({
+      id: 'sec-1',
+      name: 'A',
+      capacity: 75,
+      isActive: true,
+    });
+    const updated = await service.updateSection(admin, 'sec-1', { capacity: 75 }, {});
+    expect(updated.capacity).toBe(75);
+    expect(mockAudit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'SECTION_UPDATED', entityId: 'sec-1' }),
       mockPrisma,
     );
   });

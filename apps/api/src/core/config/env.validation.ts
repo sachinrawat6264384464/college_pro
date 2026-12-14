@@ -6,6 +6,13 @@ export const envSchema = z
     PORT: z.coerce.number().int().positive().default(4000),
     CORS_ORIGIN: z.string().default('http://localhost:3000'),
     APP_WEB_URL: z.string().url().default('http://localhost:3000'),
+    SWAGGER_ENABLED: z
+      .union([z.boolean(), z.enum(['true', 'false', '1', '0', ''])])
+      .transform((val) => {
+        if (val === '' || val === undefined) return undefined;
+        return val === true || val === 'true' || val === '1';
+      })
+      .optional(),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     DIRECT_URL: z.string().min(1, 'DIRECT_URL is required'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 chars'),

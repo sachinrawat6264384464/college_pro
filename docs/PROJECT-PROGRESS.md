@@ -1,7 +1,7 @@
 # Project Progress Log — Enterprise College Management System
 
 ## Current Phase
-- **Phase 6 — Stage 1 (Full Project Audit)** — Completed (Audit Report Delivered; **Awaiting Approval before Stage 2**)
+- **Phase 6 — Stage 2 (Operational Hardening & Contract Fixes)** — Completed (**Pending Explicit Approval Before Stage 3**)
 
 ## Completed Phases & Modules
 
@@ -28,7 +28,8 @@
 | **Phase 5 — Stage 7** | **Approval Workflow Screens** (`/reviews`, `/reviews/[id]`, scoped queue filters, duplicate SHA-256 warning surface, `start-review`, `approve`, `reject`, `request-correction`, audited Admin `override`, HOD/Auditor read-only monitoring) | **Completed (Approved)** | Approved (`179b3cd`). |
 | **Phase 5 — Stage 8** | **Notifications, Announcements & Audit Screens** (`NotificationBellMenu`, `/notifications`, `/profile` Notification Preferences, `/announcements`, `/announcements/[id]`, HOD/Admin studio, `/audit` read-only trail & security events) | **Completed (Approved)** | Approved (`d41b522`). |
 | **Phase 5 — Stage 9** | **Integration Testing, Accessibility & Responsive Refinement** (`DialogContent` `max-h-[90dvh] overflow-y-auto`, `MobileNavDrawer` `max-h-none`, `AppShell` `overflow-x-hidden`, Playwright `e2e/app-workflows.spec.ts` + `e2e/run-e2e.mjs` + `playwright.config.ts`) | **Completed (Approved)** | Verified & pushed (`2233c22`, plus post-Phase-5 UI refinements `b1ddcc7`..`6031bb4`). |
-| **Phase 6 — Stage 1** | **Full Project Audit** (Inventory, PRD/SRS vs code coverage matrix, frontend/backend contract audit, `CoordinatorDashboard` `my-students` P0 crash diagnosis, security/performance/external-service verification audit) | **Completed (Urgent P0 Fix Applied; Awaiting Stage 2 Approval)** | Fixed P0 `CoordinatorDashboard` nested `StudentEnrollment` mapping (`my-students`) + `/` authenticated card UI; remaining Stage 2/3/4 items (`/health/ready`, prod Swagger guard, `requestId` logging, `ReportsModule` + `/reports` UI, doc alignment) await explicit approval. |
+| **Phase 6 — Stage 1** | **Full Project Audit** (Inventory, PRD/SRS vs code coverage matrix, FE/BE contract audit, `CoordinatorDashboard` `my-students` P0 crash diagnosis, verification audit) | **Completed (Approved)** | P0 fix + authenticated `/` Welcome Back polish committed (`fab7a0c`). |
+| **Phase 6 — Stage 2** | **Operational Hardening & Contract Fixes** (`GET /api/v1/health/ready`, production Swagger disablement + `SWAGGER_ENABLED`, `RequestCorrelationMiddleware` `x-request-id` + JSON logs + `GlobalExceptionFilter` alignment, Academic `PATCH`/`DELETE` soft-archive & `409` dependency checks on Campuses/Programs/Branches/Years/Sections, `docs/API-DOCUMENTATION.md` alignment, boolean env parsing hardening, `CertificatesController` pnpm production `multer` fix) | **Completed (Pending User Approval)** | Workspace `typecheck` & `lint` passed; API unit (`27 suites, 112/112`), API E2E (`9 suites, 36/36`), Web Vitest (`10 files, 35/35`), Playwright (`6/6`), live Neon `test:db` (`13/13`), `-r build`, and live Chromium -> Next.js -> `NODE_ENV=production` NestJS -> Neon verification all passed. |
 
 ## Neon PostgreSQL Integration Notes
 - `apps/api/.env` is configured locally with Neon pooled (`-pooler...pgbouncer=true`) `DATABASE_URL` and direct `DIRECT_URL`, excluded from git via `.gitignore`.

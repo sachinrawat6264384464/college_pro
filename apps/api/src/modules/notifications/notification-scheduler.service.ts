@@ -33,9 +33,18 @@ export class NotificationSchedulerService implements OnModuleInit, OnModuleDestr
     private readonly dispatcherService: NotificationDispatcherService,
   ) {
     const nodeEnv = this.configService.get<string>('NODE_ENV', 'development');
-    const explicitEnabled = this.configService.get<boolean | undefined>(
+    const rawExplicit = this.configService.get<boolean | string | undefined>(
       'NOTIFICATION_SCHEDULERS_ENABLED',
     );
+    const explicitEnabled =
+      typeof rawExplicit === 'boolean'
+        ? rawExplicit
+        : typeof rawExplicit === 'string' && ['true', '1'].includes(rawExplicit.trim().toLowerCase())
+          ? true
+          : typeof rawExplicit === 'string' &&
+              ['false', '0'].includes(rawExplicit.trim().toLowerCase())
+            ? false
+            : undefined;
     const isJestRuntime = process.env.JEST_WORKER_ID !== undefined;
     this.enabled =
       explicitEnabled !== undefined

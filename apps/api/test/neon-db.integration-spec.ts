@@ -21,6 +21,7 @@ import {
 import { AppModule } from '../src/app.module';
 import type { AuthenticatedUser } from '../src/core/auth/auth-context.interface';
 import { GlobalExceptionFilter } from '../src/core/filters/http-exception.filter';
+import { configureSwagger } from '../src/core/http/swagger.util';
 import { ResponseInterceptor } from '../src/core/interceptors/response.interceptor';
 import { PrismaService } from '../src/core/prisma/prisma.service';
 import { AcademicService } from '../src/modules/academic/academic.service';
@@ -1050,6 +1051,11 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     const archived = await announcementsService.archive(adminActor, adminScope, draft.id, {});
     expect(archived.status).toBe(AnnouncementStatus.ARCHIVED);
 
+    // Clear any deadline reminder dispatched asynchronously by a concurrent local dev server polling shared Neon DB
+    await prisma.notification.deleteMany({
+      where: { institutionId, type: NotificationType.DEADLINE_REMINDER },
+    });
+
     // Deadline reminders dispatch idempotently for active sem2Id (deadline in 24h)
     const reminderRun1 = await notificationDispatcher.dispatchUpcomingDeadlineReminders(
       institutionId,
@@ -1136,8 +1142,13 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       errorMessage: '550 Mailbox unavailable',
     });
 
-    const t0 = new Date('2026-12-13T18:00:00.000Z');
-    await outboxWorkerA.processPendingEmails(retryDispatch.notificationId!, 50, t0);
+    const t0 = new Date(Date.now() + 5_000);
+    const firstAttempt = await outboxWorkerA.processPendingEmails(
+      retryDispatch.notificationId!,
+      50,
+      t0,
+    );
+    expect(firstAttempt.failed).toBe(1);
     // Before nextRetryAt (t0 + 60s), scheduler skips retry cleanly
     const tooEarly = await outboxWorkerA.processPendingEmails(
       retryDispatch.notificationId!,
@@ -1272,5 +1283,101 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     // Repeated deadline reminder cycle in same day creates 0 duplicate notifications
     const repeatCycle = await notificationScheduler.runDeadlineRemindersCycle();
     expect(repeatCycle.notificationsCreated).toBe(0);
+  });
+
+  it('13. verifies Stage 2 operational endpoints (/health/ready, correlation IDs, production Swagger block, academic PATCH/DELETE + audit, and coordinator my-students isolation) over HTTP on Neon', async () => {
+    const customCorrelationId = `neon-stage2-${runSuffix.toLowerCase()}`;
+
+    // 1. Real /health/ready SQL SELECT 1 check + correlation ID header echo
+    const readyRes = await request(app.getHttpServer())
+      .get('/api/v1/health/ready')
+      .set('x-request-id', customCorrelationId)
+      .expect(200);
+    expect(readyRes.headers['x-request-id']).toBe(customCorrelationId);
+    expect(readyRes.body.data.status).toBe('ready');
+    expect(readyRes.body.data.database).toBe('up');
+
+    // 2. Production Swagger guard: configureSwagger(..., 'production') leaves /api/docs and /api/docs-json unreachable (404)
+    expect(configureSwagger(app, 'production')).toBe(false);
+    await request(app.getHttpServer()).get('/api/docs-json').expect(404);
+
+    // 3. Real HTTP login as Coordinator + College Admin
+    const coordLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .set('x-request-id', `${customCorrelationId}-login`)
+      .send({
+        email: coordEmail,
+        password: 'CoordPass@2026!',
+        institutionCode: `TEST_${runSuffix}`,
+      })
+      .expect(200);
+    const coordToken = coordLogin.body.data.accessToken as string;
+    expect(coordLogin.headers['x-request-id']).toBe(`${customCorrelationId}-login`);
+
+    const adminLogin = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: adminActor.email,
+        password: 'CollegeAdmin@2026!',
+        institutionCode: `TEST_${runSuffix}`,
+      })
+      .expect(200);
+    const adminToken = adminLogin.body.data.accessToken as string;
+
+    // 4. Real nested /coordinators/my-students contract + strict section isolation
+    const myStudentsRes = await request(app.getHttpServer())
+      .get('/api/v1/coordinators/my-students')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(200);
+    const assignedEnrollments = myStudentsRes.body.data as Array<{
+      id: string;
+      section: { id: string; name: string };
+      student: { id: string; enrollmentNumber: string; user: { fullName: string; email: string } };
+    }>;
+    expect(assignedEnrollments.length).toBeGreaterThanOrEqual(1);
+    expect(assignedEnrollments.some((e) => e.student.id === studentAId && Boolean(e.student.user.fullName))).toBe(true);
+    expect(assignedEnrollments.some((e) => e.student.id === studentBId)).toBe(false);
+    expect(assignedEnrollments.every((e) => e.section.id === sectionAId)).toBe(true);
+
+    // 5. Academic update, dependency 409 conflict with consistent requestId, and soft-archive with AuditLog
+    const conflictReqId = `neon-conflict-${runSuffix.toLowerCase()}`;
+    const conflictRes = await request(app.getHttpServer())
+      .delete(`/api/v1/sections/${sectionAId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('x-request-id', conflictReqId)
+      .expect(409);
+    expect(conflictRes.headers['x-request-id']).toBe(conflictReqId);
+    expect(conflictRes.body.error.requestId).toBe(conflictReqId);
+
+    const tempSection = await academicService.createSection(
+      adminActor,
+      { branchId, academicYearId, name: `TEMP_${runSuffix}`, capacity: 45 },
+      {},
+    );
+    const patchSectionRes = await request(app.getHttpServer())
+      .patch(`/api/v1/sections/${tempSection.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ capacity: 80 })
+      .expect(200);
+    expect(patchSectionRes.body.data.capacity).toBe(80);
+
+    await request(app.getHttpServer())
+      .delete(`/api/v1/sections/${tempSection.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    const archivedSection = await prisma.section.findUniqueOrThrow({ where: { id: tempSection.id } });
+    expect(archivedSection.deletedAt).not.toBeNull();
+    expect(archivedSection.isActive).toBe(false);
+
+    const academicAudits = await prisma.auditLog.findMany({
+      where: {
+        institutionId,
+        entityType: 'Section',
+        entityId: tempSection.id,
+        action: { in: ['SECTION_UPDATED', 'SECTION_ARCHIVED'] },
+      },
+    });
+    expect(academicAudits).toHaveLength(2);
   });
 });

@@ -23,8 +23,10 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
   const year2026Id = '77777777-7777-4777-8777-777777777777';
   const secCsAId = '88888888-8888-4888-8888-888888888888';
   const secCsBId = '99999999-9999-4999-8999-999999999999';
+  const secCsUnusedId = '99999999-9999-4999-8999-999999999998';
   const sem1Id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
+  const superAdminUserId = 'aaaa1111-1111-4111-8111-111111111111';
   const adminUserId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const hodCsUserId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   const coordCsAUserId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -35,6 +37,7 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
   const stuBProfileId = '34343434-3434-4343-8343-343434343434';
 
   const rolesTable = [
+    { id: 'role-sa', code: RoleCode.SUPER_ADMIN, name: 'Super Admin' },
     { id: 'role-ca', code: RoleCode.COLLEGE_ADMIN, name: 'College Admin' },
     { id: 'role-hod', code: RoleCode.HOD, name: 'HOD' },
     { id: 'role-coord', code: RoleCode.DEPARTMENT_COORDINATOR, name: 'Department Coordinator' },
@@ -86,6 +89,18 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
   let students: StudentProfileRow[] = [];
   let enrollments: EnrollmentRow[] = [];
   const auditLogs: Array<Record<string, unknown>> = [];
+
+  const campuses = [
+    {
+      id: campusId,
+      institutionId: instId,
+      code: 'MAIN',
+      name: 'Main Campus',
+      address: '100 University Rd',
+      isActive: true,
+      deletedAt: null as Date | null,
+    },
+  ];
 
   const departments = [
     {
@@ -139,7 +154,9 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       branchId: branchCsId,
       academicYearId: year2026Id,
       name: 'A',
-      deletedAt: null,
+      capacity: 60,
+      isActive: true,
+      deletedAt: null as Date | null,
       branch: branches[0],
     },
     {
@@ -148,7 +165,20 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       branchId: branchCsId,
       academicYearId: year2026Id,
       name: 'B',
-      deletedAt: null,
+      capacity: 60,
+      isActive: true,
+      deletedAt: null as Date | null,
+      branch: branches[0],
+    },
+    {
+      id: secCsUnusedId,
+      institutionId: instId,
+      branchId: branchCsId,
+      academicYearId: year2026Id,
+      name: 'C',
+      capacity: 60,
+      isActive: true,
+      deletedAt: null as Date | null,
       branch: branches[0],
     },
   ];
@@ -342,7 +372,36 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
         return { count: data.length };
       }),
     },
+    campus: {
+      findFirst: jest.fn(
+        async ({
+          where,
+        }: {
+          where: { id?: string; institutionId?: string; deletedAt?: null };
+        }) =>
+          campuses.find(
+            (c) =>
+              (!where.id || c.id === where.id) &&
+              (!where.institutionId || c.institutionId === where.institutionId) &&
+              (where.deletedAt !== null || c.deletedAt === null),
+          ) ?? null,
+      ),
+      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const found = campuses.find((c) => c.id === where.id);
+        if (found) Object.assign(found, data);
+        return found;
+      }),
+    },
     department: {
+      count: jest.fn(
+        async ({ where }: { where: { campusId?: string; institutionId?: string; deletedAt?: null } }) =>
+          departments.filter(
+            (d) =>
+              (!where.campusId || d.campusId === where.campusId) &&
+              (!where.institutionId || d.institutionId === where.institutionId) &&
+              (where.deletedAt !== null || d.deletedAt === null),
+          ).length,
+      ),
       findMany: jest.fn(async ({ where }: { where: { hodUserId?: string; institutionId: string } }) =>
         departments.filter(
           (d) =>
@@ -373,10 +432,38 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       ),
     },
     section: {
-      findMany: jest.fn(async () => sections),
-      findFirst: jest.fn(async ({ where }: { where: { id: string } }) =>
-        sections.find((s) => s.id === where.id) ?? null,
+      findMany: jest.fn(async () => sections.filter((s) => s.deletedAt === null)),
+      findFirst: jest.fn(
+        async ({
+          where,
+        }: {
+          where: {
+            id?: string | { not?: string };
+            institutionId?: string;
+            branchId?: string;
+            academicYearId?: string;
+            name?: string;
+            deletedAt?: null;
+          };
+        }) =>
+          sections.find((s) => {
+            if (typeof where.id === 'string' && s.id !== where.id) return false;
+            if (where.id && typeof where.id === 'object' && where.id.not && s.id === where.id.not) {
+              return false;
+            }
+            if (where.institutionId && s.institutionId !== where.institutionId) return false;
+            if (where.branchId && s.branchId !== where.branchId) return false;
+            if (where.academicYearId && s.academicYearId !== where.academicYearId) return false;
+            if (where.name && s.name !== where.name) return false;
+            if (where.deletedAt === null && s.deletedAt !== null) return false;
+            return true;
+          }) ?? null,
       ),
+      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const found = sections.find((s) => s.id === where.id);
+        if (found) Object.assign(found, data);
+        return found;
+      }),
     },
     semester: {
       findMany: jest.fn(async () => semesters),
@@ -385,7 +472,10 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       ),
     },
     coordinatorAssignment: {
-      count: jest.fn().mockResolvedValue(1),
+      count: jest.fn(async ({ where }: { where?: { sectionId?: string; isActive?: boolean } }) => {
+        if (where?.sectionId && where.sectionId !== secCsAId) return 0;
+        return 1;
+      }),
       findMany: jest.fn(async ({ where }: { where: { coordinatorUserId?: string } }) =>
         where.coordinatorUserId === coordCsAUserId || !where.coordinatorUserId
           ? [
@@ -413,7 +503,11 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       ),
     },
     studentEnrollment: {
-      count: jest.fn(async () => enrollments.length),
+      count: jest.fn(async ({ where }: { where?: { sectionId?: string } }) =>
+        where?.sectionId
+          ? enrollments.filter((e) => e.sectionId === where.sectionId && e.deletedAt === null).length
+          : enrollments.length,
+      ),
       findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
         return enrollments
           .filter((e) => enrollmentMatchesFilter(e, where))
@@ -567,7 +661,34 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
 
   beforeEach(() => {
     auditLogs.length = 0;
+    if (campuses[0]) {
+      campuses[0].name = 'Main Campus';
+      campuses[0].isActive = true;
+      campuses[0].deletedAt = null;
+    }
+    const secUnused = sections.find((s) => s.id === secCsUnusedId);
+    if (secUnused) {
+      secUnused.name = 'C';
+      secUnused.capacity = 60;
+      secUnused.isActive = true;
+      secUnused.deletedAt = null;
+    }
     users = [
+      {
+        id: superAdminUserId,
+        institutionId: instId,
+        email: 'super@college.edu',
+        passwordHash: 'hash',
+        fullName: 'Super Admin',
+        phone: null,
+        avatarUrl: null,
+        isActive: true,
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        deletedAt: null,
+        roles: [RoleCode.SUPER_ADMIN],
+      },
       {
         id: adminUserId,
         institutionId: instId,
@@ -858,5 +979,63 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
 
     expect(commitRes.body.data.importedCount).toBe(2);
     expect(students).toHaveLength(beforeCount + 2);
+  });
+
+  it('enforces Academic RBAC, dependency-safe soft-archive (409 on active dependents), and AuditLog writes on PATCH/DELETE', async () => {
+    const superToken = await tokenFor(superAdminUserId);
+    const adminToken = await tokenFor(adminUserId);
+    const hodToken = await tokenFor(hodCsUserId);
+
+    // College Admin cannot modify Campuses (Super Admin only)
+    await request(app.getHttpServer())
+      .patch(`/api/v1/campuses/${campusId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Unauthorized Rename' })
+      .expect(403);
+
+    // Super Admin can update Campus -> audited
+    const campusPatch = await request(app.getHttpServer())
+      .patch(`/api/v1/campuses/${campusId}`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ name: 'North Engineering Campus' })
+      .expect(200);
+    expect(campusPatch.body.data.name).toBe('North Engineering Campus');
+    expect(auditLogs.some((l) => l.action === 'CAMPUS_UPDATED' && l.entityId === campusId)).toBe(true);
+
+    // Super Admin cannot archive Campus while active departments exist (409)
+    await request(app.getHttpServer())
+      .delete(`/api/v1/campuses/${campusId}`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .expect(409);
+
+    // HOD cannot update sections (403); College Admin can update Section -> audited
+    await request(app.getHttpServer())
+      .patch(`/api/v1/sections/${secCsUnusedId}`)
+      .set('Authorization', `Bearer ${hodToken}`)
+      .send({ capacity: 75 })
+      .expect(403);
+
+    const secPatch = await request(app.getHttpServer())
+      .patch(`/api/v1/sections/${secCsUnusedId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'D', capacity: 75 })
+      .expect(200);
+    expect(secPatch.body.data.name).toBe('D');
+    expect(secPatch.body.data.capacity).toBe(75);
+    expect(auditLogs.some((l) => l.action === 'SECTION_UPDATED' && l.entityId === secCsUnusedId)).toBe(true);
+
+    // Archiving enrolled section fails with 409; archiving unused section succeeds cleanly with soft-delete + audit
+    await request(app.getHttpServer())
+      .delete(`/api/v1/sections/${secCsAId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(409);
+
+    const secDel = await request(app.getHttpServer())
+      .delete(`/api/v1/sections/${secCsUnusedId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(secDel.body.data.id).toBe(secCsUnusedId);
+    expect(auditLogs.some((l) => l.action === 'SECTION_ARCHIVED' && l.entityId === secCsUnusedId)).toBe(true);
+    expect(sections.find((s) => s.id === secCsUnusedId)?.deletedAt).not.toBeNull();
   });
 });

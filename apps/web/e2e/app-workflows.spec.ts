@@ -1083,4 +1083,33 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await page.getByRole('button', { name: 'Back to sign in' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in.' })).toBeVisible();
   });
+
+  test('plays liquid flip transition smoothly on /login <-> /forgot-password without hard reload', async ({
+    page,
+  }) => {
+    await setupMockApi(page);
+
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Sign in.' })).toBeVisible();
+
+    const initialPath = await page.locator('svg path[fill="url(#cms-liquid-pool)"]').getAttribute('d');
+    expect(initialPath?.startsWith('M 820,0')).toBe(true);
+
+    await page.getByRole('button', { name: 'Forgot password?' }).click();
+    await page.waitForTimeout(350);
+    const midSweepPath = await page.locator('svg path[fill="url(#cms-liquid-pool)"]').getAttribute('d');
+    expect(midSweepPath).not.toBe(initialPath);
+
+    await expect(page.getByRole('heading', { name: 'Reset access.' })).toBeVisible();
+    await page.waitForURL('**/forgot-password');
+
+    // Wait for flip completion before flipping back
+    await page.waitForTimeout(900);
+    const leftSettledPath = await page.locator('svg path[fill="url(#cms-liquid-pool)"]').getAttribute('d');
+    expect(leftSettledPath?.startsWith('M 0,0')).toBe(true);
+
+    await page.getByRole('button', { name: 'Back to sign in' }).click();
+    await expect(page.getByRole('heading', { name: 'Sign in.' })).toBeVisible();
+    await page.waitForURL('**/login');
+  });
 });

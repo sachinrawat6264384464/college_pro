@@ -24,6 +24,7 @@ interface LiquidFrameState {
   edges: [number, number, number, number, number];
   droplets: Array<{ x: number; y: number; r: number; opacity: number }>;
   contentOpacity: number;
+  formOpacity: number;
   centerPortalProgress: number;
   centerPhase: number;
 }
@@ -149,12 +150,17 @@ export function AuthShell({
             { x: 438, y: 192, r: 3, opacity: 0.75 },
           ],
     contentOpacity: 1,
+    formOpacity: 1,
     centerPortalProgress: 0,
     centerPhase: 0,
   }));
 
   const surgeProgressRef = useRef(0);
   const sweepStartRef = useRef<number | null>(null);
+  const lastEdgesRef = useRef<[number, number, number, number, number]>(
+    idleAnchor === 'right' ? [418, 392, 424, 386, 412] : [402, 428, 396, 434, 408],
+  );
+  const flipStartEdgesRef = useRef<[number, number, number, number, number]>(lastEdgesRef.current);
   const activeSweepRef = useRef<{ dir: LiquidSweepDirection; mode: 'flip' | 'flood' }>({
     dir: null,
     mode: 'flip',
@@ -163,6 +169,13 @@ export function AuthShell({
   useEffect(() => {
     if (sweepDirection && activeSweepRef.current.dir !== sweepDirection) {
       sweepStartRef.current = performance.now();
+      flipStartEdgesRef.current = [...lastEdgesRef.current] as [
+        number,
+        number,
+        number,
+        number,
+        number,
+      ];
     }
     if (!sweepDirection) {
       sweepStartRef.current = null;
@@ -183,6 +196,7 @@ export function AuthShell({
           idleAnchor === 'right' ? [418, 392, 424, 386, 412] : [402, 428, 396, 434, 408],
         droplets: [],
         contentOpacity: 1,
+        formOpacity: 1,
         centerPortalProgress: 0,
         centerPhase: 0,
       });
@@ -268,93 +282,162 @@ export function AuthShell({
             edges: clamped,
             droplets,
             contentOpacity: Math.max(0, 1 - rawProgress * 2.8),
+            formOpacity: Math.max(0, 1 - rawProgress * 2.6),
             centerPortalProgress,
             centerPhase: tSec * 1.8,
           });
         } else {
-          // Flip mode: 0..0.52 viscous pour floods across card; 0.52..1.0 settles softly to opposite side
+          // Flip mode: 0..0.52 viscous pour floods smoothly across card from resting wave;
+          // 0.52..1.0 recedes seamlessly into opposite resting wave with synchronized form cross-dissolve.
+          const w0 = Math.sin(tSec * 0.95) * 9;
+          const w1 = Math.sin(tSec * 1.15 + 1.2) * 15;
+          const w2 = Math.cos(tSec * 0.85 + 2.1) * 16;
+          const w3 = Math.sin(tSec * 1.05 + 3.4) * 14;
+          const w4 = Math.cos(tSec * 0.9 + 0.5) * 8;
+
           if (rawProgress <= 0.52) {
-            const p = easeInOutQuart(rawProgress / 0.52);
-            const arch = Math.sin((rawProgress / 0.52) * Math.PI);
+            const u = rawProgress / 0.52;
+            const p = easeInOutQuart(u);
+            const arch = Math.sin(u * Math.PI);
+            const startEdges = flipStartEdgesRef.current;
+            const formFade = Math.max(0, 1 - u * 1.45);
             if (dir === 'to-left') {
-              const base = 415 - p * 490;
+              const targetBase = -93;
+              const targetOffsets = [92, 26, -44, -88, -118] as const;
+              const nextEdges: [number, number, number, number, number] = [
+                startEdges[0] * (1 - p) + (targetBase + arch * targetOffsets[0]) * p,
+                startEdges[1] * (1 - p) + (targetBase + arch * targetOffsets[1]) * p,
+                startEdges[2] * (1 - p) + (targetBase + arch * targetOffsets[2]) * p,
+                startEdges[3] * (1 - p) + (targetBase + arch * targetOffsets[3]) * p,
+                startEdges[4] * (1 - p) + (targetBase + arch * targetOffsets[4]) * p,
+              ];
+              lastEdgesRef.current = nextEdges;
+              const midX = nextEdges[2];
               setFrame({
                 anchor: 'right',
-                edges: [
-                  base + arch * 90,
-                  base + arch * 24,
-                  base - arch * 44,
-                  base - arch * 88,
-                  base - arch * 118,
-                ],
+                edges: nextEdges,
                 droplets: [
-                  { x: base - arch * 68, y: 210, r: 6.5, opacity: 0.9 * arch },
-                  { x: base - arch * 98, y: 350, r: 4.5, opacity: 0.85 * arch },
+                  {
+                    x: midX - 28 - arch * 44,
+                    y: 162 + arch * 48,
+                    r: 5.5 + arch * 1.2,
+                    opacity: 0.9,
+                  },
+                  {
+                    x: midX - 18 - arch * 68,
+                    y: 196 + arch * 150,
+                    r: 3 + arch * 1.5,
+                    opacity: 0.72 + arch * 0.16,
+                  },
                 ],
                 contentOpacity: Math.max(0, 1 - p * 1.9),
+                formOpacity: formFade,
                 centerPortalProgress: 0,
                 centerPhase: 0,
               });
             } else {
-              const base = 405 + p * 490;
+              const targetBase = 913;
+              const targetOffsets = [-92, -26, 44, 88, 118] as const;
+              const nextEdges: [number, number, number, number, number] = [
+                startEdges[0] * (1 - p) + (targetBase + arch * targetOffsets[0]) * p,
+                startEdges[1] * (1 - p) + (targetBase + arch * targetOffsets[1]) * p,
+                startEdges[2] * (1 - p) + (targetBase + arch * targetOffsets[2]) * p,
+                startEdges[3] * (1 - p) + (targetBase + arch * targetOffsets[3]) * p,
+                startEdges[4] * (1 - p) + (targetBase + arch * targetOffsets[4]) * p,
+              ];
+              lastEdgesRef.current = nextEdges;
+              const midX = nextEdges[2];
               setFrame({
                 anchor: 'left',
-                edges: [
-                  base - arch * 90,
-                  base - arch * 24,
-                  base + arch * 44,
-                  base + arch * 88,
-                  base + arch * 118,
-                ],
+                edges: nextEdges,
                 droplets: [
-                  { x: base + arch * 68, y: 210, r: 6.5, opacity: 0.9 * arch },
-                  { x: base + arch * 98, y: 350, r: 4.5, opacity: 0.85 * arch },
+                  {
+                    x: midX + 28 + arch * 44,
+                    y: 162 + arch * 48,
+                    r: 5.5 + arch * 1.2,
+                    opacity: 0.9,
+                  },
+                  {
+                    x: midX + 18 + arch * 68,
+                    y: 196 + arch * 150,
+                    r: 3 + arch * 1.5,
+                    opacity: 0.72 + arch * 0.16,
+                  },
                 ],
                 contentOpacity: Math.max(0, 1 - p * 1.9),
+                formOpacity: formFade,
                 centerPortalProgress: 0,
                 centerPhase: 0,
               });
             }
           } else {
-            const p = easeOutCubic((rawProgress - 0.52) / 0.48);
-            const arch = Math.sin(((rawProgress - 0.52) / 0.48) * Math.PI);
+            const u = (rawProgress - 0.52) / 0.48;
+            const p = easeOutCubic(u);
+            const arch = Math.sin(u * Math.PI);
+            const formReveal = Math.min(1, Math.max(0, (u - 0.18) / 0.82));
             if (dir === 'to-left') {
-              // Anchor is now Left (x=0), right edge settles gently from 880 -> 408
-              const base = 880 - p * 472;
+              // Anchor is now Left (x=0), right edge settles gently from 900 -> 408
+              const base = 900 - p * 492;
+              const nextEdges: [number, number, number, number, number] = [
+                base - arch * 36 + (-10 - w0) * p,
+                base - arch * 10 + (20 - w1) * p,
+                base + arch * 18 + (-14 - w2) * p,
+                base + arch * 28 + (24 - w3) * p,
+                base + arch * 20 + (4 - w4) * p,
+              ];
+              lastEdgesRef.current = nextEdges;
               setFrame({
                 anchor: 'left',
-                edges: [
-                  base - arch * 36 + Math.sin(tSec * 1.4) * 6,
-                  base + 22 - arch * 10 + Math.cos(tSec * 1.2) * 8,
-                  base - 10 + arch * 18 + Math.sin(tSec * 1.5 + 1) * 9,
-                  base + 26 + arch * 28 + Math.cos(tSec * 1.3 + 2) * 7,
-                  base + 4 + arch * 20,
-                ],
+                edges: nextEdges,
                 droplets: [
-                  { x: base + 38, y: 185, r: 5, opacity: 0.8 * p },
-                  { x: base + 26, y: 222, r: 3, opacity: 0.7 * p },
+                  {
+                    x: base + 34 * p - w1 * 0.8 * p,
+                    y: 162 + Math.sin(tSec * 1.3) * 5 * p,
+                    r: 5.5,
+                    opacity: 0.9 * p,
+                  },
+                  {
+                    x: base + 22 * p - w1 * 0.5 * p,
+                    y: 196 + Math.cos(tSec * 1.1) * 4 * p,
+                    r: 3,
+                    opacity: 0.72 * p,
+                  },
                 ],
                 contentOpacity: p,
+                formOpacity: formReveal,
                 centerPortalProgress: 0,
                 centerPhase: 0,
               });
             } else {
-              // Anchor is now Right (x=820), left edge settles gently from -60 -> 412
-              const base = -60 + p * 472;
+              // Anchor is now Right (x=820), left edge settles gently from -80 -> 412
+              const base = -80 + p * 492;
+              const nextEdges: [number, number, number, number, number] = [
+                base + arch * 36 + (10 + w0) * p,
+                base + arch * 10 + (-20 + w1) * p,
+                base - arch * 18 + (14 + w2) * p,
+                base - arch * 28 + (-24 + w3) * p,
+                base - arch * 20 + (-4 + w4) * p,
+              ];
+              lastEdgesRef.current = nextEdges;
               setFrame({
                 anchor: 'right',
-                edges: [
-                  base + arch * 36 + Math.sin(tSec * 1.4) * 6,
-                  base - 22 + arch * 10 + Math.cos(tSec * 1.2) * 8,
-                  base + 10 - arch * 18 + Math.sin(tSec * 1.5 + 1) * 9,
-                  base - 26 - arch * 28 + Math.cos(tSec * 1.3 + 2) * 7,
-                  base - 4 - arch * 20,
-                ],
+                edges: nextEdges,
                 droplets: [
-                  { x: base - 38, y: 185, r: 5, opacity: 0.8 * p },
-                  { x: base - 26, y: 222, r: 3, opacity: 0.7 * p },
+                  {
+                    x: base - 34 * p + w1 * 0.8 * p,
+                    y: 162 + Math.sin(tSec * 1.3) * 5 * p,
+                    r: 5.5,
+                    opacity: 0.9 * p,
+                  },
+                  {
+                    x: base - 22 * p + w1 * 0.5 * p,
+                    y: 196 + Math.cos(tSec * 1.1) * 4 * p,
+                    r: 3,
+                    opacity: 0.72 * p,
+                  },
                 ],
                 contentOpacity: p,
+                formOpacity: formReveal,
                 centerPortalProgress: 0,
                 centerPhase: 0,
               });
@@ -371,27 +454,45 @@ export function AuthShell({
 
         if (idleAnchor === 'right') {
           const b = 412 - surgePx;
+          const nextEdges: [number, number, number, number, number] = [
+            b + 10 + w0,
+            b - 20 + w1,
+            b + 14 + w2,
+            b - 24 + w3,
+            b - 4 + w4,
+          ];
+          lastEdgesRef.current = nextEdges;
           setFrame({
             anchor: 'right',
-            edges: [b + 10 + w0, b - 20 + w1, b + 14 + w2, b - 24 + w3, b - 4 + w4],
+            edges: nextEdges,
             droplets: [
               { x: b - 34 + w1 * 0.8, y: 162 + Math.sin(tSec * 1.3) * 5, r: 5.5, opacity: 0.9 },
               { x: b - 22 + w1 * 0.5, y: 196 + Math.cos(tSec * 1.1) * 4, r: 3, opacity: 0.72 },
             ],
             contentOpacity: 1,
+            formOpacity: 1,
             centerPortalProgress: 0,
             centerPhase: 0,
           });
         } else {
           const b = 408 + surgePx;
+          const nextEdges: [number, number, number, number, number] = [
+            b - 10 - w0,
+            b + 20 - w1,
+            b - 14 - w2,
+            b + 24 - w3,
+            b + 4 - w4,
+          ];
+          lastEdgesRef.current = nextEdges;
           setFrame({
             anchor: 'left',
-            edges: [b - 10 - w0, b + 20 - w1, b - 14 - w2, b + 24 - w3, b + 4 - w4],
+            edges: nextEdges,
             droplets: [
               { x: b + 34 - w1 * 0.8, y: 162 + Math.sin(tSec * 1.3) * 5, r: 5.5, opacity: 0.9 },
               { x: b + 22 - w1 * 0.5, y: 196 + Math.cos(tSec * 1.1) * 4, r: 3, opacity: 0.72 },
             ],
             contentOpacity: 1,
+            formOpacity: 1,
             centerPortalProgress: 0,
             centerPhase: 0,
           });
@@ -433,7 +534,10 @@ export function AuthShell({
               isRight ? 'order-2 md:order-1 md:pr-14' : 'order-2 md:order-2 md:pl-14',
             )}
           >
-            <div className="mx-auto w-full max-w-[305px] space-y-6">
+            <div
+              className="mx-auto w-full max-w-[305px] space-y-6 transition-opacity duration-150"
+              style={{ opacity: frame.formOpacity }}
+            >
               <div>
                 <h1 className="text-[28px] font-extrabold leading-[1.12] tracking-[-0.03em] text-[#111214] sm:text-[31px]">
                   {title}

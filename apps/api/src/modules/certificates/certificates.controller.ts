@@ -22,7 +22,6 @@ import {
 } from '@nestjs/swagger';
 import { RoleCode } from '@cms/shared';
 import type { Request } from 'express';
-import { memoryStorage } from 'multer';
 import {
   AuthenticatedUser,
   CurrentUser,
@@ -57,7 +56,6 @@ export class CertificatesController {
   })
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: memoryStorage(),
       limits: {
         files: 1,
         fileSize: MAX_MULTER_CEILING_BYTES,
@@ -217,7 +215,6 @@ export class CertificatesController {
   })
   @UseInterceptors(
     FileInterceptor('file', {
-      storage: memoryStorage(),
       limits: {
         files: 1,
         fileSize: MAX_MULTER_CEILING_BYTES,

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
@@ -33,6 +34,11 @@ import {
   ProgramQueryDto,
   SectionQueryDto,
   SemesterQueryDto,
+  UpdateAcademicYearDto,
+  UpdateBranchDto,
+  UpdateCampusDto,
+  UpdateProgramDto,
+  UpdateSectionDto,
   UpdateSemesterPolicyDto,
 } from './dto/academic.dto';
 
@@ -62,6 +68,31 @@ export class AcademicController {
     return this.academicService.createCampus(user, dto, extractRequestClientMeta(req));
   }
 
+  @Patch('campuses/:id')
+  @Roles(RoleCode.SUPER_ADMIN)
+  @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
+  @ApiOperation({ summary: 'Update a campus (Super Admin only)' })
+  async updateCampus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateCampusDto,
+    @Req() req: Request,
+  ) {
+    return this.academicService.updateCampus(user, id, dto, extractRequestClientMeta(req));
+  }
+
+  @Delete('campuses/:id')
+  @Roles(RoleCode.SUPER_ADMIN)
+  @RequirePermissions(PermissionCode.INSTITUTION_MANAGE)
+  @ApiOperation({ summary: 'Soft-archive a campus without active departments (Super Admin only)' })
+  async archiveCampus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.academicService.archiveCampus(user, id, extractRequestClientMeta(req));
+  }
+
   @Get('programs')
   @RequirePermissions(PermissionCode.ACADEMIC_READ)
   @ApiOperation({ summary: 'List programs' })
@@ -82,6 +113,31 @@ export class AcademicController {
     return this.academicService.createProgram(user, dto, extractRequestClientMeta(req));
   }
 
+  @Patch('programs/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Update a program' })
+  async updateProgram(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateProgramDto,
+    @Req() req: Request,
+  ) {
+    return this.academicService.updateProgram(user, id, dto, extractRequestClientMeta(req));
+  }
+
+  @Delete('programs/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Soft-archive a program without active branches' })
+  async archiveProgram(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.academicService.archiveProgram(user, id, extractRequestClientMeta(req));
+  }
+
   @Get('branches')
   @RequirePermissions(PermissionCode.ACADEMIC_READ)
   @ApiOperation({ summary: 'List branches / specializations' })
@@ -100,6 +156,31 @@ export class AcademicController {
     @Req() req: Request,
   ) {
     return this.academicService.createBranch(user, dto, extractRequestClientMeta(req));
+  }
+
+  @Patch('branches/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Update a branch' })
+  async updateBranch(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateBranchDto,
+    @Req() req: Request,
+  ) {
+    return this.academicService.updateBranch(user, id, dto, extractRequestClientMeta(req));
+  }
+
+  @Delete('branches/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Soft-archive a branch without dependent sections or enrollments' })
+  async archiveBranch(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.academicService.archiveBranch(user, id, extractRequestClientMeta(req));
   }
 
   @Get('academic-years')
@@ -125,6 +206,31 @@ export class AcademicController {
     return this.academicService.createAcademicYear(user, dto, extractRequestClientMeta(req));
   }
 
+  @Patch('academic-years/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Update an academic year' })
+  async updateAcademicYear(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateAcademicYearDto,
+    @Req() req: Request,
+  ) {
+    return this.academicService.updateAcademicYear(user, id, dto, extractRequestClientMeta(req));
+  }
+
+  @Delete('academic-years/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Soft-archive a non-current academic year without dependent records' })
+  async archiveAcademicYear(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.academicService.archiveAcademicYear(user, id, extractRequestClientMeta(req));
+  }
+
   @Get('sections')
   @RequirePermissions(PermissionCode.ACADEMIC_READ)
   @ApiOperation({ summary: 'List sections' })
@@ -143,6 +249,31 @@ export class AcademicController {
     @Req() req: Request,
   ) {
     return this.academicService.createSection(user, dto, extractRequestClientMeta(req));
+  }
+
+  @Patch('sections/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Update a section' })
+  async updateSection(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateSectionDto,
+    @Req() req: Request,
+  ) {
+    return this.academicService.updateSection(user, id, dto, extractRequestClientMeta(req));
+  }
+
+  @Delete('sections/:id')
+  @Roles(RoleCode.SUPER_ADMIN, RoleCode.COLLEGE_ADMIN)
+  @RequirePermissions(PermissionCode.ACADEMIC_MANAGE)
+  @ApiOperation({ summary: 'Soft-archive a section without dependent enrollments or assignments' })
+  async archiveSection(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Req() req: Request,
+  ) {
+    return this.academicService.archiveSection(user, id, extractRequestClientMeta(req));
   }
 
   @Get('semesters')

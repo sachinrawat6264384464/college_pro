@@ -1,14 +1,12 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, LogOut, ShieldCheck } from 'lucide-react';
-import { LoadingState } from '@/components/common/status-state';
 import { AuthShell, type LiquidSweepDirection } from '@/components/layout/auth-shell';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ForgotPasswordForm } from '@/features/auth/components/forgot-password-form';
-import { LoginForm } from '@/features/auth/components/login-form';
+import { SplitAuthPortal } from '@/features/auth/components/split-auth-portal';
 import { useLogoutMutation } from '@/features/auth/hooks';
 import { formatRoleLabel } from '@/lib/navigation';
 import { useAuthStore } from '@/stores/auth-store';
@@ -27,49 +25,15 @@ export default function HomePage() {
   const user = useAuthStore((state) => state.user);
   const logoutMutation = useLogoutMutation();
 
-  const [mode, setMode] = useState<'login' | 'forgot'>('login');
-  const [isSurging, setIsSurging] = useState(false);
   const [sweepDirection, setSweepDirection] = useState<LiquidSweepDirection>(null);
-  const [sweepMode, setSweepMode] = useState<'flip' | 'flood'>('flip');
-  const sweepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const swapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [welcomeSweep, setWelcomeSweep] = useState<LiquidSweepDirection>(null);
 
   useEffect(() => {
     router.prefetch?.('/dashboard');
   }, [router]);
 
-  useEffect(() => {
-    return () => {
-      if (sweepTimerRef.current) clearTimeout(sweepTimerRef.current);
-      if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
-    };
-  }, []);
-
-  const triggerLiquidMode = (nextMode: 'login' | 'forgot') => {
-    if (nextMode === mode) return;
-    if (sweepTimerRef.current) clearTimeout(sweepTimerRef.current);
-    if (swapTimerRef.current) clearTimeout(swapTimerRef.current);
-
-    setSweepMode('flip');
-    setSweepDirection(nextMode === 'forgot' ? 'to-left' : 'to-right');
-    swapTimerRef.current = setTimeout(() => {
-      setMode(nextMode);
-    }, 850);
-    sweepTimerRef.current = setTimeout(() => {
-      setSweepDirection(null);
-    }, 1670);
-  };
-
-  const handleSignInSuccessSweep = () =>
-    new Promise<void>((resolve) => {
-      setSweepMode('flood');
-      setSweepDirection('to-left');
-      setTimeout(resolve, 1400);
-    });
-
   const handleOpenDashboard = async () => {
-    setSweepMode('flood');
-    setSweepDirection('to-left');
+    setWelcomeSweep('to-left');
     await new Promise<void>((resolve) => setTimeout(resolve, 1100));
     useUiStore.getState().triggerPostLoginLiquidReveal();
     router.push('/dashboard');
@@ -86,8 +50,8 @@ export default function HomePage() {
         liquidSide="right"
         heroTitle={`Ready,\n${firstName}.`}
         heroSubtitle="Multi-department achievements, verified."
-        sweepDirection={sweepDirection}
-        sweepMode={sweepMode}
+        sweepDirection={welcomeSweep}
+        sweepMode="flood"
         footer="College Management System • Enterprise Edition"
       >
         <div className="space-y-4">
@@ -139,37 +103,5 @@ export default function HomePage() {
     );
   }
 
-  return (
-    <AuthShell
-      title={mode === 'login' ? 'Sign in.' : 'Reset access.'}
-      description={
-        mode === 'login'
-          ? "Let's get you started with your institutional workspace."
-          : 'Enter your institutional email to receive a reset link.'
-      }
-      liquidSide={mode === 'login' ? 'right' : 'left'}
-      heroTitle={mode === 'login' ? 'Hello,\nscholar.' : 'Welcome\nback.'}
-      heroSubtitle={
-        mode === 'login'
-          ? 'Your campus achievements start here.'
-          : 'Sign in or recover your institutional credentials.'
-      }
-      isSurging={isSurging}
-      sweepDirection={sweepDirection}
-      sweepMode={sweepMode}
-      footer="College Management System • Enterprise Edition"
-    >
-      {mode === 'login' ? (
-        <Suspense fallback={<LoadingState rows={3} />}>
-          <LoginForm
-            onForgotPasswordClick={() => triggerLiquidMode('forgot')}
-            onSignInPendingChange={setIsSurging}
-            onSignInSuccessSweep={handleSignInSuccessSweep}
-          />
-        </Suspense>
-      ) : (
-        <ForgotPasswordForm onBackToSignInClick={() => triggerLiquidMode('login')} />
-      )}
-    </AuthShell>
-  );
+  return <SplitAuthPortal initialMode="login" onActiveSweepChange={setSweepDirection} />;
 }

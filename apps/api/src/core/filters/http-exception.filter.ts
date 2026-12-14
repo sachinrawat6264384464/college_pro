@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
+import { REQUEST_ID_HEADER, type RequestWithCorrelation } from '../http/request-correlation.middleware';
 
 @Catch()
 export class GlobalExceptionFilter implements ExceptionFilter {
@@ -49,13 +50,19 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       );
     }
 
+    const withCorrelation = request as RequestWithCorrelation;
+    const rawHeaderId = request.headers[REQUEST_ID_HEADER];
+    const headerId = Array.isArray(rawHeaderId) ? rawHeaderId[0] : rawHeaderId;
+    const requestId =
+      withCorrelation.requestId ?? (typeof headerId === 'string' ? headerId : undefined);
+
     response.status(status).json({
       success: false,
       error: {
         code,
         message,
         ...(details !== undefined ? { details } : {}),
-        requestId: request.headers['x-request-id'] ?? undefined,
+        requestId,
       },
     });
   }

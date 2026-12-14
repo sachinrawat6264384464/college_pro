@@ -29,7 +29,12 @@ import {
   ProgramQueryDto,
   SectionQueryDto,
   SemesterQueryDto,
+  UpdateAcademicYearDto,
+  UpdateBranchDto,
+  UpdateCampusDto,
   UpdateDepartmentDto,
+  UpdateProgramDto,
+  UpdateSectionDto,
   UpdateSemesterPolicyDto,
 } from './dto/academic.dto';
 
@@ -101,6 +106,85 @@ export class AcademicService {
         tx,
       );
       return campus;
+    });
+  }
+
+  async updateCampus(
+    actor: AuthenticatedUser,
+    campusId: string,
+    dto: UpdateCampusDto,
+    meta: RequestClientMeta,
+  ) {
+    const existing = await this.prisma.campus.findFirst({
+      where: { id: campusId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Campus not found');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.campus.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.address !== undefined ? { address: dto.address ? dto.address.trim() : null } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'CAMPUS_UPDATED',
+          entityType: 'Campus',
+          entityId: existing.id,
+          beforeState: { name: existing.name, address: existing.address, isActive: existing.isActive },
+          afterState: { name: updated.name, address: updated.address, isActive: updated.isActive },
+          ...meta,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  async archiveCampus(actor: AuthenticatedUser, campusId: string, meta: RequestClientMeta) {
+    const existing = await this.prisma.campus.findFirst({
+      where: { id: campusId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Campus not found');
+    }
+
+    const activeDepartments = await this.prisma.department.count({
+      where: { campusId: existing.id, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (activeDepartments > 0) {
+      throw new ConflictException(
+        'Cannot archive campus with active departments; archive dependent departments first',
+      );
+    }
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.campus.update({
+        where: { id: existing.id },
+        data: { isActive: false, deletedAt: now },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'CAMPUS_ARCHIVED',
+          entityType: 'Campus',
+          entityId: existing.id,
+          beforeState: { isActive: existing.isActive, deletedAt: null },
+          afterState: { isActive: false, deletedAt: now },
+          ...meta,
+        },
+        tx,
+      );
+      return { message: 'Campus archived successfully', id: existing.id };
     });
   }
 
@@ -427,6 +511,93 @@ export class AcademicService {
     });
   }
 
+  async updateProgram(
+    actor: AuthenticatedUser,
+    programId: string,
+    dto: UpdateProgramDto,
+    meta: RequestClientMeta,
+  ) {
+    const existing = await this.prisma.program.findFirst({
+      where: { id: programId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Program not found');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.program.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.durationYears !== undefined ? { durationYears: dto.durationYears } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'PROGRAM_UPDATED',
+          entityType: 'Program',
+          entityId: existing.id,
+          beforeState: {
+            name: existing.name,
+            durationYears: existing.durationYears,
+            isActive: existing.isActive,
+          },
+          afterState: {
+            name: updated.name,
+            durationYears: updated.durationYears,
+            isActive: updated.isActive,
+          },
+          ...meta,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  async archiveProgram(actor: AuthenticatedUser, programId: string, meta: RequestClientMeta) {
+    const existing = await this.prisma.program.findFirst({
+      where: { id: programId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Program not found');
+    }
+
+    const activeBranches = await this.prisma.branch.count({
+      where: { programId: existing.id, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (activeBranches > 0) {
+      throw new ConflictException(
+        'Cannot archive program with active branches; archive dependent branches first',
+      );
+    }
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.program.update({
+        where: { id: existing.id },
+        data: { isActive: false, deletedAt: now },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'PROGRAM_ARCHIVED',
+          entityType: 'Program',
+          entityId: existing.id,
+          beforeState: { isActive: existing.isActive, deletedAt: null },
+          afterState: { isActive: false, deletedAt: now },
+          ...meta,
+        },
+        tx,
+      );
+      return { message: 'Program archived successfully', id: existing.id };
+    });
+  }
+
   async listBranches(institutionId: string, query: BranchQueryDto) {
     const { skip, take, page, limit, sortOrder } = getPaginationParams(query);
     const search = query.search?.trim();
@@ -512,6 +683,93 @@ export class AcademicService {
     });
   }
 
+  async updateBranch(
+    actor: AuthenticatedUser,
+    branchId: string,
+    dto: UpdateBranchDto,
+    meta: RequestClientMeta,
+  ) {
+    const existing = await this.prisma.branch.findFirst({
+      where: { id: branchId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Branch not found');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.branch.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'BRANCH_UPDATED',
+          entityType: 'Branch',
+          entityId: existing.id,
+          beforeState: { name: existing.name, isActive: existing.isActive },
+          afterState: { name: updated.name, isActive: updated.isActive },
+          ...meta,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  async archiveBranch(actor: AuthenticatedUser, branchId: string, meta: RequestClientMeta) {
+    const existing = await this.prisma.branch.findFirst({
+      where: { id: branchId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Branch not found');
+    }
+
+    const [sectionsCount, enrollmentsCount, assignmentsCount] = await Promise.all([
+      this.prisma.section.count({
+        where: { branchId: existing.id, institutionId: actor.institutionId, deletedAt: null },
+      }),
+      this.prisma.studentEnrollment.count({
+        where: { branchId: existing.id, deletedAt: null },
+      }),
+      this.prisma.coordinatorAssignment.count({
+        where: { branchId: existing.id, institutionId: actor.institutionId, deletedAt: null, isActive: true },
+      }),
+    ]);
+
+    if (sectionsCount > 0 || enrollmentsCount > 0 || assignmentsCount > 0) {
+      throw new ConflictException(
+        'Cannot archive branch with dependent sections, enrollments, or coordinator assignments',
+      );
+    }
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.branch.update({
+        where: { id: existing.id },
+        data: { isActive: false, deletedAt: now },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'BRANCH_ARCHIVED',
+          entityType: 'Branch',
+          entityId: existing.id,
+          beforeState: { isActive: existing.isActive, deletedAt: null },
+          afterState: { isActive: false, deletedAt: now },
+          ...meta,
+        },
+        tx,
+      );
+      return { message: 'Branch archived successfully', id: existing.id };
+    });
+  }
+
   // ============================================================================
   // ACADEMIC YEARS, SECTIONS & SEMESTERS
   // ============================================================================
@@ -586,6 +844,149 @@ export class AcademicService {
       );
 
       return year;
+    });
+  }
+
+  async updateAcademicYear(
+    actor: AuthenticatedUser,
+    academicYearId: string,
+    dto: UpdateAcademicYearDto,
+    meta: RequestClientMeta,
+  ) {
+    const existing = await this.prisma.academicYear.findFirst({
+      where: { id: academicYearId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Academic year not found');
+    }
+
+    const nextStart = dto.startDate ? new Date(dto.startDate) : existing.startDate;
+    const nextEnd = dto.endDate ? new Date(dto.endDate) : existing.endDate;
+    if (nextStart >= nextEnd) {
+      throw new BadRequestException('Academic year startDate must be earlier than endDate');
+    }
+
+    const nextLabel = dto.label !== undefined ? dto.label.trim() : existing.label;
+    if (nextLabel !== existing.label) {
+      const duplicate = await this.prisma.academicYear.findFirst({
+        where: {
+          institutionId: actor.institutionId,
+          label: nextLabel,
+          id: { not: existing.id },
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Academic year "${nextLabel}" already exists`);
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      if (dto.isCurrent === true) {
+        await tx.academicYear.updateMany({
+          where: { institutionId: actor.institutionId, isCurrent: true, id: { not: existing.id } },
+          data: { isCurrent: false },
+        });
+      }
+
+      const updated = await tx.academicYear.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.label !== undefined ? { label: nextLabel } : {}),
+          ...(dto.startDate !== undefined ? { startDate: nextStart } : {}),
+          ...(dto.endDate !== undefined ? { endDate: nextEnd } : {}),
+          ...(dto.isCurrent !== undefined ? { isCurrent: dto.isCurrent } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'ACADEMIC_YEAR_UPDATED',
+          entityType: 'AcademicYear',
+          entityId: existing.id,
+          beforeState: {
+            label: existing.label,
+            isCurrent: existing.isCurrent,
+            isActive: existing.isActive,
+          },
+          afterState: {
+            label: updated.label,
+            isCurrent: updated.isCurrent,
+            isActive: updated.isActive,
+          },
+          ...meta,
+        },
+        tx,
+      );
+
+      return updated;
+    });
+  }
+
+  async archiveAcademicYear(
+    actor: AuthenticatedUser,
+    academicYearId: string,
+    meta: RequestClientMeta,
+  ) {
+    const existing = await this.prisma.academicYear.findFirst({
+      where: { id: academicYearId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Academic year not found');
+    }
+    if (existing.isCurrent) {
+      throw new ConflictException('Cannot archive the current active academic year');
+    }
+
+    const [semestersCount, sectionsCount, enrollmentsCount, assignmentsCount] = await Promise.all([
+      this.prisma.semester.count({
+        where: { academicYearId: existing.id, institutionId: actor.institutionId, deletedAt: null },
+      }),
+      this.prisma.section.count({
+        where: { academicYearId: existing.id, institutionId: actor.institutionId, deletedAt: null },
+      }),
+      this.prisma.studentEnrollment.count({
+        where: { academicYearId: existing.id, deletedAt: null },
+      }),
+      this.prisma.coordinatorAssignment.count({
+        where: {
+          academicYearId: existing.id,
+          institutionId: actor.institutionId,
+          deletedAt: null,
+          isActive: true,
+        },
+      }),
+    ]);
+
+    if (semestersCount > 0 || sectionsCount > 0 || enrollmentsCount > 0 || assignmentsCount > 0) {
+      throw new ConflictException(
+        'Cannot archive academic year with dependent semesters, sections, enrollments, or assignments',
+      );
+    }
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.academicYear.update({
+        where: { id: existing.id },
+        data: { isActive: false, isCurrent: false, deletedAt: now },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'ACADEMIC_YEAR_ARCHIVED',
+          entityType: 'AcademicYear',
+          entityId: existing.id,
+          beforeState: { isActive: existing.isActive, deletedAt: null },
+          afterState: { isActive: false, deletedAt: now },
+          ...meta,
+        },
+        tx,
+      );
+      return { message: 'Academic year archived successfully', id: existing.id };
     });
   }
 
@@ -678,6 +1079,121 @@ export class AcademicService {
         tx,
       );
       return section;
+    });
+  }
+
+  async updateSection(
+    actor: AuthenticatedUser,
+    sectionId: string,
+    dto: UpdateSectionDto,
+    meta: RequestClientMeta,
+  ) {
+    const existing = await this.prisma.section.findFirst({
+      where: { id: sectionId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Section not found');
+    }
+
+    const nextName = dto.name !== undefined ? dto.name.trim().toUpperCase() : existing.name;
+    if (nextName !== existing.name) {
+      const duplicate = await this.prisma.section.findFirst({
+        where: {
+          institutionId: actor.institutionId,
+          branchId: existing.branchId,
+          academicYearId: existing.academicYearId,
+          name: nextName,
+          id: { not: existing.id },
+        },
+        select: { id: true },
+      });
+      if (duplicate) {
+        throw new ConflictException(`Section "${nextName}" already exists for this branch and year`);
+      }
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.section.update({
+        where: { id: existing.id },
+        data: {
+          ...(dto.name !== undefined ? { name: nextName } : {}),
+          ...(dto.capacity !== undefined ? { capacity: dto.capacity } : {}),
+          ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'SECTION_UPDATED',
+          entityType: 'Section',
+          entityId: existing.id,
+          beforeState: {
+            name: existing.name,
+            capacity: existing.capacity,
+            isActive: existing.isActive,
+          },
+          afterState: {
+            name: updated.name,
+            capacity: updated.capacity,
+            isActive: updated.isActive,
+          },
+          ...meta,
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  async archiveSection(actor: AuthenticatedUser, sectionId: string, meta: RequestClientMeta) {
+    const existing = await this.prisma.section.findFirst({
+      where: { id: sectionId, institutionId: actor.institutionId, deletedAt: null },
+    });
+    if (!existing) {
+      throw new NotFoundException('Section not found');
+    }
+
+    const [enrollmentsCount, assignmentsCount] = await Promise.all([
+      this.prisma.studentEnrollment.count({
+        where: { sectionId: existing.id, deletedAt: null },
+      }),
+      this.prisma.coordinatorAssignment.count({
+        where: {
+          sectionId: existing.id,
+          institutionId: actor.institutionId,
+          deletedAt: null,
+          isActive: true,
+        },
+      }),
+    ]);
+
+    if (enrollmentsCount > 0 || assignmentsCount > 0) {
+      throw new ConflictException(
+        'Cannot archive section with dependent student enrollments or active coordinator assignments',
+      );
+    }
+
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.section.update({
+        where: { id: existing.id },
+        data: { isActive: false, deletedAt: now },
+      });
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'SECTION_ARCHIVED',
+          entityType: 'Section',
+          entityId: existing.id,
+          beforeState: { isActive: existing.isActive, deletedAt: null },
+          afterState: { isActive: false, deletedAt: now },
+          ...meta,
+        },
+        tx,
+      );
+      return { message: 'Section archived successfully', id: existing.id };
     });
   }
 

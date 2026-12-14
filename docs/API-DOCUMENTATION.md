@@ -1,20 +1,108 @@
 # API Documentation — Enterprise College Management System (`/api/v1`)
 
-- **Base URL:** `/api/v1` (URI versioning; Swagger JSON at `/api/docs-json` in non-production)
+- **Base URL:** `/api/v1` (URI versioning)
+- **Swagger / OpenAPI:** Enabled at `/api/docs` and `/api/docs-json` in non-production environments; **disabled by default in production (`NODE_ENV=production`)** unless explicitly enabled via `SWAGGER_ENABLED=true`.
 - **Authentication:** Bearer JWT Access Token + Rotating HTTP-Only Refresh Cookie (`jwt_refresh`)
+- **Correlation & Request Tracing:** Every request is assigned a correlation ID via `RequestCorrelationMiddleware`. Valid incoming `x-request-id` headers (`/^[A-Za-z0-9._-]{8,64}$/`) are preserved; otherwise a secure UUID v4 is generated. The resolved ID is returned in the `x-request-id` response header, included in structured JSON HTTP logs (`requestId`, `method`, `path` without query string, `statusCode`, `durationMs` — zero PII, tokens, or cookies logged), and echoed in `error.requestId`.
 - **Envelope:** Success `{ success: true, data, meta? }`; Errors `{ success: false, error: { code, message, details?, requestId? } }`
 
 ---
 
-## 1. Phase 3 Core Endpoints (Summary)
+## 1. Operational Health & Phase 3 Core Endpoints
 
-- **Health:** `GET /api/v1/health`, `GET /api/v1/health/ready` (`@Public`)
-- **Auth:** `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET /auth/me`, `GET /auth/sessions`, `POST /auth/sessions/:id/revoke`
-- **Audit:** `GET /audit/logs`, `GET /audit/security-events` (`SUPER_ADMIN`, `COLLEGE_ADMIN`, `AUDITOR`; `AUDIT_READ`)
-- **Users:** `GET /users`, `POST /users`, `GET /users/:id`, `PATCH /users/:id`, `DELETE /users/:id` (`USERS_READ`/`USERS_MANAGE`)
-- **Academic:** Campuses, Departments, Programs, Branches, Academic Years, Sections, Semesters under `/academic/*`
-- **Coordinators:** `GET /coordinators/assignments`, `POST /coordinators/assignments`, `PATCH /coordinators/assignments/:id`, `DELETE /coordinators/assignments/:id`, `GET /coordinators/my-assignments`
-- **Students:** `GET /students`, `POST /students`, `GET /students/:id`, `PATCH /students/:id`, `POST /students/:id/enrollments`, `PATCH /students/:id/status`, `POST /students/bulk-import/preview`, `POST /students/bulk-import/commit`
+### Health & Readiness (`@Public`)
+
+| Method & Path | Auth | Behavior & Response |
+| :--- | :--- | :--- |
+| `GET /api/v1/health` | Public | Liveness check (`{ status: 'ok', timestamp }`) |
+| `GET /api/v1/health/ready` | Public | Database readiness check executing `SELECT 1` via `PrismaService`. Returns `200` (`{ status: 'ready', database: 'up', timestamp }`) when reachable, or sanitized `503 Service Unavailable` (`{ code: 'SERVICE_UNAVAILABLE', message: 'Database unavailable', requestId }`) when unreachable (never exposes SQL errors or credentials). |
+
+### Authentication & Audit
+
+| Method & Path | Roles / Permissions | Scope / Request & Response Notes |
+| :--- | :--- | :--- |
+| `POST /auth/login` | Public (throttled `10/min`) | `{ email, password, institutionCode? }` -> issues `accessToken`, `expiresIn`, `user`, sets `jwt_refresh` HTTP-only cookie |
+| `POST /auth/refresh` | Public (cookie, `20/min`) | Rotates `jwt_refresh` cookie and returns `{ accessToken, expiresIn }` |
+| `POST /auth/logout` | Authenticated | Revokes current session and clears `jwt_refresh` cookie |
+| `GET /auth/me` | Authenticated | Current user profile & verified role codes |
+| `GET /auth/sessions` | Authenticated | Active and recent sessions for caller |
+| `DELETE /auth/sessions/:id` | Authenticated | Revokes specific caller session (`ParseUUIDPipe`) |
+| `POST /auth/sessions/revoke-all` | Authenticated | Revokes all active caller sessions and clears cookie |
+| `POST /auth/forgot-password` | Public (`5/min`) | `{ email, institutionCode? }` -> enumeration-safe response |
+| `POST /auth/reset-password` | Public (`5/min`) | `{ token, newPassword }` -> single-use token reset |
+| `POST /auth/change-password` | Authenticated (`5/min`) | `{ currentPassword, newPassword }` -> updates password and revokes other sessions |
+| `GET /audit-logs` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `AUDITOR` (`AUDIT_READ`) | Paginated read-only institution audit trail (`AuditLogQueryDto`: `actorId`, `action`, `entityType`, `entityId`, `from`, `to`, pagination) |
+| `GET /audit-logs/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `AUDITOR` (`AUDIT_READ`) | Single immutable audit record (`ParseUUIDPipe`) |
+| `GET /security-events` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `AUDITOR` (`AUDIT_READ`) | Paginated security events (`SecurityEventQueryDto`) |
+
+### Users & Departments
+
+| Method & Path | Roles / Permissions | Notes |
+| :--- | :--- | :--- |
+| `GET /users` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `AUDITOR` (`USERS_READ`) | `UserQueryDto` (`role`, `isActive`, `search`, pagination/sort) -> `{ data[], meta }` |
+| `GET /users/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `AUDITOR` (`USERS_READ`) | User profile & role assignments |
+| `POST /users` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`USERS_MANAGE`) | Creates user with roles (`COLLEGE_ADMIN` cannot assign `SUPER_ADMIN`/`COLLEGE_ADMIN`) |
+| `PATCH /users/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`USERS_MANAGE`) | Updates profile fields |
+| `PATCH /users/:id/roles` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`USERS_MANAGE`) | Replaces assigned roles (audited) |
+| `PATCH /users/:id/status` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`USERS_MANAGE`) | Activates/deactivates account and revokes active sessions |
+| `POST /users/:id/reset-password` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`USERS_MANAGE`) | Admin-initiated password reset |
+| `DELETE /users/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`USERS_MANAGE`) | Soft-delete / archive user (`deletedAt`) |
+| `GET /departments` | Authenticated (`ACADEMIC_READ`) | Institution departments (`DepartmentQueryDto`) |
+| `GET /departments/:id` | Authenticated (`ACADEMIC_READ`) | Department details |
+| `GET /departments/:id/statistics` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `AUDITOR` (`ACADEMIC_READ`, `ScopeGuard` HOD own dept) | Department counts (`students`, `coordinators`, `submissions`, `pending`, `approved`) |
+| `POST /departments` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Creates department |
+| `PATCH /departments/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Updates department name/active state |
+| `PATCH /departments/:id/hod` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Assigns or unassigns HOD (`{ hodUserId }`) |
+
+### Academic Structure (Including Stage 2 Lifecycle Completeness)
+
+| Method & Path | Roles / Permissions | Notes |
+| :--- | :--- | :--- |
+| `GET /campuses` | Authenticated (`ACADEMIC_READ`) | Lists non-deleted campuses (`AcademicListQueryDto`) |
+| `POST /campuses` | `SUPER_ADMIN` (`INSTITUTION_MANAGE`) | Creates campus |
+| `PATCH /campuses/:id` | `SUPER_ADMIN` (`INSTITUTION_MANAGE`) | `UpdateCampusDto` (`name?`, `address?`, `isActive?`) -> audited (`CAMPUS_UPDATED`) |
+| `DELETE /campuses/:id` | `SUPER_ADMIN` (`INSTITUTION_MANAGE`) | Soft-archives campus (`deletedAt`, `isActive: false`); returns `409 Conflict` if active departments exist; audited (`CAMPUS_ARCHIVED`) |
+| `GET /programs` | Authenticated (`ACADEMIC_READ`) | Lists programs (`ProgramQueryDto`: `departmentId?`, `isActive?`, search/pagination) |
+| `POST /programs` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Creates program under department |
+| `PATCH /programs/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | `UpdateProgramDto` (`name?`, `durationYears?`, `isActive?`) -> audited (`PROGRAM_UPDATED`) |
+| `DELETE /programs/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Soft-archives program; returns `409` if non-archived branches exist; audited (`PROGRAM_ARCHIVED`) |
+| `GET /branches` | Authenticated (`ACADEMIC_READ`) | Lists branches (`BranchQueryDto`: `programId?`, `departmentId?`, search/pagination) |
+| `POST /branches` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Creates branch under program |
+| `PATCH /branches/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | `UpdateBranchDto` (`name?`, `isActive?`) -> audited (`BRANCH_UPDATED`) |
+| `DELETE /branches/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Soft-archives branch; returns `409` if sections, enrollments, or active assignments depend on it; audited (`BRANCH_ARCHIVED`) |
+| `GET /academic-years` | Authenticated (`ACADEMIC_READ`) | Lists academic years |
+| `POST /academic-years` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Creates academic year (`isCurrent` toggles prior current year atomically) |
+| `PATCH /academic-years/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | `UpdateAcademicYearDto` (`label?`, `startDate?`, `endDate?`, `isCurrent?`, `isActive?`); validates date order & uniqueness -> audited (`ACADEMIC_YEAR_UPDATED`) |
+| `DELETE /academic-years/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Soft-archives non-current year; returns `409` if `isCurrent` or dependent semesters, sections, enrollments, or active assignments exist; audited (`ACADEMIC_YEAR_ARCHIVED`) |
+| `GET /sections` | Authenticated (`ACADEMIC_READ`) | Lists sections (`SectionQueryDto`) |
+| `POST /sections` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Creates section for branch & academic year |
+| `PATCH /sections/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | `UpdateSectionDto` (`name?`, `capacity?`, `isActive?`) -> audited (`SECTION_UPDATED`) |
+| `DELETE /sections/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Soft-archives section; returns `409` if enrollments or active coordinator assignments depend on it; audited (`SECTION_ARCHIVED`) |
+| `GET /semesters` | Authenticated (`ACADEMIC_READ`) | Lists semesters & deadlines (`SemesterQueryDto`) |
+| `POST /semesters` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Creates semester with submission deadline & grace policy |
+| `PATCH /semesters/:id/policy` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | `UpdateSemesterPolicyDto` |
+| `PATCH /semesters/:id/close` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`ACADEMIC_MANAGE`) | Closes semester (blocks new/submitted achievements) |
+
+### Coordinators & Students
+
+| Method & Path | Roles / Permissions | Scope & Response Notes |
+| :--- | :--- | :--- |
+| `GET /coordinators/assignments` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `AUDITOR` (`COORDINATORS_READ`) | `ScopeGuard` isolated (`allowHodRead`, `allowCoordinatorRead`, `allowNarrowedParentList`) |
+| `POST /coordinators/assignments` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`COORDINATORS_MANAGE`) | Assigns coordinator to `(departmentId, branchId?, academicYearId?, sectionId?)` |
+| `PATCH /coordinators/assignments/:id/deactivate` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`COORDINATORS_MANAGE`) | Deactivates assignment while preserving history |
+| `GET /coordinators/my-students` | `DEPARTMENT_COORDINATOR` (`STUDENTS_READ`) | `ScopeGuard` strict scope. Returns paginated `StudentEnrollment[]` with nested `{ student: { id, enrollmentNumber, rollNumber, status, user: { id, fullName, email, phone } }, branch, academicYear, section, semester }`. |
+| `GET /coordinators/workload` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `AUDITOR` (`COORDINATORS_READ`) | `ScopeGuard` isolated workload & review activity summary |
+| `GET /students/me` | `STUDENT` (`STUDENTS_READ`) | Authenticated student's own profile & enrollment history (`selfOnlyRoute`) |
+| `PATCH /students/me` | `STUDENT` (`STUDENTS_SELF_UPDATE`) | Updates permitted self contact fields (`phone?`, `avatarUrl?`) only |
+| `POST /students/bulk-import/preview` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Multipart CSV/XLSX dry-run validation preview (max 5 MB) |
+| `POST /students/bulk-import/commit` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Atomic all-or-nothing import (`0` errors required) |
+| `GET /students` | `SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `FACULTY`, `AUDITOR` (`STUDENTS_READ`) | `ScopeGuard` isolated list (`StudentQueryDto`: search, department/branch/year/section/semester/status filters) |
+| `GET /students/:id` | Student owner, scoped Coordinator/HOD/Faculty, Admin/Auditor (`STUDENTS_READ`) | `ScopeGuard` (`studentId: 'id'`) profile & enrollment history |
+| `POST /students` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Creates student user, profile, and initial enrollment |
+| `PATCH /students/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Updates student profile details |
+| `POST /students/:id/enrollments` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Promotes/enrolls student while preserving prior enrollment history |
+| `PATCH /students/:id/status` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Updates lifecycle status (`ACTIVE`/`GRADUATED`/`SUSPENDED`/`DROPPED`/`ARCHIVED`) |
+| `DELETE /students/:id` | `SUPER_ADMIN`, `COLLEGE_ADMIN` (`STUDENTS_MANAGE`) | Soft-archives student profile & deactivates user account |
 
 ---
 

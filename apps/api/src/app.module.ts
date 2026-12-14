@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
+import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { validateEnv } from './core/config/env.validation';
+import { RequestCorrelationMiddleware } from './core/http/request-correlation.middleware';
 import { PrismaModule } from './core/prisma/prisma.module';
 import { AcademicModule } from './modules/academic/academic.module';
 import { AchievementsModule } from './modules/achievements/achievements.module';
@@ -62,4 +63,8 @@ import { UsersModule } from './modules/users/users.module';
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestCorrelationMiddleware).forRoutes('*');
+  }
+}
