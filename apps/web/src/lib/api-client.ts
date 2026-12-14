@@ -79,10 +79,23 @@ function buildHeaders(initHeaders: HeadersInit | undefined, body: BodyInit | nul
   return headers;
 }
 
-export async function apiFetch<T>(
+export interface BlobDownloadResult {
+  blob: Blob;
+  filename: string | null;
+  rowCount: number | null;
+  exportLogId: string | null;
+}
+
+function extractFilenameFromDisposition(disposition: string | null): string | null {
+  if (!disposition) return null;
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return match?.[1]?.trim() ?? null;
+}
+
+async function performAuthenticatedFetch(
   path: string,
   options: ApiRequestOptions = {},
-): Promise<ApiSuccessResponse<T>> {
+): Promise<Response> {
   const { skipAuth = false, retryOn401 = true, ...init } = options;
   const currentToken = useAuthStore.getState().accessToken;
 
@@ -109,30 +122,23 @@ export async function apiFetch<T>(
         credentials: 'include',
       });
 
-      const retryPayload = await parseJsonSafe<ApiSuccessResponse<T> | ApiErrorResponse>(
-        retryResponse,
-      );
-
-      if (!retryResponse.ok || !retryPayload || !retryPayload.success) {
-        const err = retryPayload as ApiErrorResponse | null;
-        if (retryResponse.status === 401) {
-          useAuthStore.getState().clearSession('Your session has expired. Please sign in again.');
-        }
-        throw new ApiClientError(
-          retryResponse.status,
-          err?.error?.code ?? 'REQUEST_FAILED',
-          err?.error?.message ?? 'Request failed',
-          err?.error?.details,
-          err?.error?.requestId,
-        );
+      if (retryResponse.status === 401) {
+        useAuthStore.getState().clearSession('Your session has expired. Please sign in again.');
       }
-
-      return retryPayload;
+      return retryResponse;
     }
 
     useAuthStore.getState().clearSession('Your session has expired. Please sign in again.');
   }
 
+  return response;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiSuccessResponse<T>> {
+  const response = await performAuthenticatedFetch(path, options);
   const payload = await parseJsonSafe<ApiSuccessResponse<T> | ApiErrorResponse>(response);
 
   if (!response.ok || !payload || !payload.success) {
@@ -147,6 +153,33 @@ export async function apiFetch<T>(
   }
 
   return payload;
+}
+
+export async function apiFetchBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<BlobDownloadResult> {
+  const response = await performAuthenticatedFetch(path, options);
+  if (!response.ok) {
+    const errorPayload = await parseJsonSafe<ApiErrorResponse>(response);
+    throw new ApiClientError(
+      response.status,
+      errorPayload?.error?.code ?? 'EXPORT_FAILED',
+      errorPayload?.error?.message ?? (response.statusText || 'Export failed'),
+      errorPayload?.error?.details,
+      errorPayload?.error?.requestId,
+    );
+  }
+
+  const blob = await response.blob();
+  const rowCountHeader = response.headers.get('x-export-row-count');
+  const parsedRows = rowCountHeader !== null ? Number(rowCountHeader) : NaN;
+  return {
+    blob,
+    filename: extractFilenameFromDisposition(response.headers.get('content-disposition')),
+    rowCount: Number.isFinite(parsedRows) ? parsedRows : null,
+    exportLogId: response.headers.get('x-export-log-id'),
+  };
 }
 
 export { ApiClientError };

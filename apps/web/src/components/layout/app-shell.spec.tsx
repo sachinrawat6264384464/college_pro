@@ -13,6 +13,7 @@ describe('AppShell & Role Navigation', () => {
     expect(studentLabels).toContain('My Achievements');
     expect(studentLabels).not.toContain('User Directory');
     expect(studentLabels).not.toContain('Review Queue');
+    expect(studentLabels).not.toContain('Reports & Exports');
     expect(studentLabels).not.toContain('Audit & Security');
 
     const facultyLabels = filterNavigationForRoles([RoleCode.FACULTY]).flatMap((section) =>
@@ -21,6 +22,7 @@ describe('AppShell & Role Navigation', () => {
     expect(facultyLabels).toContain('Students');
     expect(facultyLabels).toContain('Submissions');
     expect(facultyLabels).not.toContain('Review Queue');
+    expect(facultyLabels).not.toContain('Reports & Exports');
     expect(facultyLabels).not.toContain('Audit & Security');
 
     const auditorLabels = filterNavigationForRoles([RoleCode.AUDITOR]).flatMap((section) =>
@@ -28,6 +30,7 @@ describe('AppShell & Role Navigation', () => {
     );
     expect(auditorLabels).toContain('Audit & Security');
     expect(auditorLabels).toContain('Review Queue');
+    expect(auditorLabels).toContain('Reports & Exports');
     expect(auditorLabels).not.toContain('My Achievements');
   });
 

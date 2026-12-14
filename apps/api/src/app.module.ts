@@ -17,6 +17,7 @@ import { CoordinatorsModule } from './modules/coordinators/coordinators.module';
 import { HealthModule } from './modules/health/health.module';
 import { MailModule } from './modules/mail/mail.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { StudentsModule } from './modules/students/students.module';
 import { UsersModule } from './modules/users/users.module';
@@ -46,6 +47,7 @@ import { UsersModule } from './modules/users/users.module';
     CertificatesModule,
     ReviewsModule,
     NotificationsModule,
+    ReportsModule,
     HealthModule,
   ],
   providers: [

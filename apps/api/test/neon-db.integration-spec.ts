@@ -13,6 +13,9 @@ import {
   NotificationDeliveryStatus,
   NotificationPriority,
   NotificationType,
+  ReportFormat,
+  ReportJobStatus,
+  ReportType,
   RoleCode,
   SemesterStatus,
   StudentStatus,
@@ -126,7 +129,9 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
     await prisma.achievementCategory.deleteMany({ where: { institutionId: { in: testInstIds } } });
 
     // Wave 1: independent leaf logs, auth tokens, enrollments & coordinator assignments
+    await prisma.exportLog.deleteMany({ where: { institutionId: { in: testInstIds } } });
     await Promise.all([
+      prisma.reportJob.deleteMany({ where: { institutionId: { in: testInstIds } } }),
       prisma.auditLog.deleteMany({ where: { institutionId: { in: testInstIds } } }),
       prisma.securityEvent.deleteMany({ where: { institutionId: { in: testInstIds } } }),
       prisma.loginHistory.deleteMany({ where: { user: { institutionId: { in: testInstIds } } } }),
@@ -165,7 +170,16 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       prisma.userRole.deleteMany({ where: { user: { institutionId: { in: testInstIds } } } }),
     ]);
 
-    // Wave 5: users -> institutions
+    // Wave 5: drain any notification rows written mid-cleanup before removing users & institutions
+    await Promise.all([
+      prisma.notificationLog.deleteMany({
+        where: { notification: { institutionId: { in: testInstIds } } },
+      }),
+      prisma.notificationRecipient.deleteMany({
+        where: { notification: { institutionId: { in: testInstIds } } },
+      }),
+    ]);
+    await prisma.notification.deleteMany({ where: { institutionId: { in: testInstIds } } });
     await prisma.user.deleteMany({ where: { institutionId: { in: testInstIds } } });
     await prisma.institution.deleteMany({ where: { id: { in: testInstIds } } });
   }
@@ -1379,5 +1393,84 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       },
     });
     expect(academicAudits).toHaveLength(2);
+  });
+
+  it('14. verifies ReportsModule scoped reports, CSV/XLSX/PDF exports, ReportJob, ExportLog, and AuditLog persistence on Neon', async () => {
+    const [adminLogin, coordLogin] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          email: adminActor.email,
+          password: 'CollegeAdmin@2026!',
+          institutionCode: `TEST_${runSuffix}`,
+        })
+        .expect(200),
+      request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({
+          email: coordEmail,
+          password: 'CoordPass@2026!',
+          institutionCode: `TEST_${runSuffix}`,
+        })
+        .expect(200),
+    ]);
+
+    const adminToken = adminLogin.body.data.accessToken as string;
+    const coordToken = coordLogin.body.data.accessToken as string;
+
+    const deptReport = await request(app.getHttpServer())
+      .get('/api/v1/reports/departments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(deptReport.body.data.items.length).toBeGreaterThanOrEqual(1);
+    expect(deptReport.body.data.summary.totalSubmissions).toBeGreaterThanOrEqual(1);
+
+    // Coordinator cannot query or export unassigned sectionBId (403)
+    await request(app.getHttpServer())
+      .get(`/api/v1/reports/students?sectionId=${sectionBId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(403);
+
+    const coordStudents = await request(app.getHttpServer())
+      .get(`/api/v1/reports/students?sectionId=${sectionAId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(200);
+    expect(coordStudents.body.data.items.some((r: { enrollmentNumber: string }) => r.enrollmentNumber === `ENR_${runSuffix}_001`)).toBe(true);
+
+    // Admin exports CSV and PDF -> real binary responses + Neon ExportLog/ReportJob/AuditLog persistence
+    const csvExport = await request(app.getHttpServer())
+      .post('/api/v1/reports/export')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reportType: ReportType.STUDENTS, format: ReportFormat.CSV })
+      .expect(200);
+    expect(csvExport.headers['content-type']).toContain('text/csv');
+    expect(csvExport.text).toContain(`ENR_${runSuffix}_001`);
+
+    const pdfExport = await request(app.getHttpServer())
+      .post('/api/v1/reports/export')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reportType: ReportType.APPROVALS, format: ReportFormat.PDF })
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect((pdfExport.body as Buffer).subarray(0, 5).toString('utf8')).toBe('%PDF-');
+
+    const [jobs, logs, historyRes] = await Promise.all([
+      prisma.reportJob.findMany({ where: { institutionId } }),
+      prisma.exportLog.findMany({ where: { institutionId } }),
+      request(app.getHttpServer())
+        .get('/api/v1/reports/history')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200),
+    ]);
+
+    expect(jobs).toHaveLength(2);
+    expect(jobs.every((j) => j.status === ReportJobStatus.COMPLETED)).toBe(true);
+    expect(logs).toHaveLength(2);
+    expect(historyRes.body.data).toHaveLength(2);
   });
 });

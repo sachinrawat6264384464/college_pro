@@ -204,3 +204,30 @@
 | Email Outbox Retry Worker | `OUTBOX_POLL_INTERVAL_MS` (`30000` ms) | Processes `PENDING` and due `FAILED` (`nextRetryAt <= now`) outbox rows in batches of 50 using optimistic compare-and-set leasing (`updateMany`) so concurrent workers never double-send. Retries up to 5 attempts (`1m, 2m, 4m, 8m` backoff) and retains permanently failed rows (`nextRetryAt = null`). |
 | Scheduled Announcement Publisher | `ANNOUNCEMENT_POLL_INTERVAL_MS` (`60000` ms) | Archives expired `SCHEDULED` announcements (`expiresAt <= now`) without publishing; atomically claims eligible `SCHEDULED` announcements (`startsAt <= now` / `publishedAt <= now`) inside `prisma.$transaction`, writes `ANNOUNCEMENT_PUBLISHED` audit log, and dispatches idempotent `ANNOUNCEMENT_PUBLISHED:{id}` notifications once. |
 | Deadline Reminder Dispatcher | `DEADLINE_REMINDER_POLL_INTERVAL_MS` (`3600000` ms), `DEADLINE_REMINDER_WINDOW_HOURS` (`72` h) | Scans active institutions (`ACTIVE` non-closed semesters `closedAt IS NULL` due within window), notifies active enrolled students (`StudentStatus.ACTIVE`, `EnrollmentStatus.ACTIVE`, `User.isActive=true`), and deduplicates across instances/runs via `DEADLINE_REMINDER:{semesterId}:{YYYY-MM-DD}`. Manual admin endpoint `POST /notifications/deadline-reminders` remains available. |
+
+---
+
+## 6. Phase 6 — Stage 3: Reporting & Exports (`/api/v1/reports`)
+
+All reporting endpoints require JWT authentication, `RolesGuard`, and `ScopeGuard`.
+
+### Report Endpoints
+
+| Method & Path | Required Permission & Roles | Scope & Query DTO | Behavior & Response |
+| :--- | :--- | :--- | :--- |
+| `GET /reports/departments` | `REPORTS_READ` (`SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR`, `AUDITOR`) | `ReportFilterQueryDto` (`departmentId`, `branchId`, `academicYearId`, `sectionId`, `semesterId`, `categoryId`, `status`, `from`, `to`, `search`, `page`, `limit`, `sortOrder`) | Department student, coordinator, and non-draft submission counts scoped by `ScopeResolverService` (`403` on foreign department). |
+| `GET /reports/students` | `REPORTS_READ` | `ReportFilterQueryDto` | Active student achievement counts and approved category points (`AchievementCategory.maxPoints`) within authorized enrollment scope. |
+| `GET /reports/semesters` | `REPORTS_READ` | `ReportFilterQueryDto` | Semester timeliness breakdown (on-time vs `isLate`, approved/pending/rejected) within authorized scope. |
+| `GET /reports/sections` | `REPORTS_READ` | `ReportFilterQueryDto` | Section-level participation rate vs active cohort headcount and submission outcomes. |
+| `GET /reports/categories` | `REPORTS_READ` | `ReportFilterQueryDto` | Category utilization, approval breakdown, and total awarded points. |
+| `GET /reports/pending-submissions` | `REPORTS_READ` | `ReportFilterQueryDto` | Pending `SUBMITTED` / `UNDER_REVIEW` queue items with calculated `ageDays` and `isLate` flag. |
+| `GET /reports/approvals` | `REPORTS_READ` | `ReportFilterQueryDto` | Historical `AchievementReview` decisions including `isAdminOverride`, `overrideReason`, and reviewer identity. |
+| `GET /reports/coordinators` | `REPORTS_READ` | `ReportFilterQueryDto` | Coordinator assignment summary, assigned student headcount, pending queue count, and review activity breakdown. |
+| `GET /reports/history` | `REPORTS_READ` | `ExportHistoryQueryDto` (`reportType`, `format`, `page`, `limit`, `sortOrder`) | Institution-wide `ExportLog` list for `SUPER_ADMIN` / `COLLEGE_ADMIN` / `AUDITOR`; self-scoped (`exportedByUserId === actor.userId`) for `HOD` and `DEPARTMENT_COORDINATOR`. |
+| `POST /reports/export` | `REPORTS_EXPORT` (`SUPER_ADMIN`, `COLLEGE_ADMIN`, `HOD`, `DEPARTMENT_COORDINATOR` — `AUDITOR` denied with `403`) | `ExportReportDto` (`reportType`, `format`: `CSV \| XLSX \| PDF`, plus report filters) | Streams downloadable attachment with `Content-Disposition`, `X-Export-Row-Count`, `X-Export-Log-Id`, and `X-Report-Job-Id` CORS-exposed headers. Persists `ReportJob` (`COMPLETED`), `ExportLog`, and `AuditLog` (`REPORT_EXPORTED`) in a single database transaction. |
+
+### Security & Integrity Controls
+
+- **CSV Formula Injection Neutralization:** Any string cell starting with `=`, `+`, `-`, `@`, `\t`, or `\r` (including leading whitespace) is neutralized with a leading apostrophe (`'`) during CSV generation.
+- **Draft Exclusion:** Unsubmitted `DRAFT` achievement rows are excluded from institutional/department reports and exports.
+- **Binary Download Delivery:** `POST /reports/export` writes binary/CSV streams directly to Express `Response`, bypassing the JSON `ResponseInterceptor`, with CORS `exposedHeaders` preserving attachment filenames in browser clients.

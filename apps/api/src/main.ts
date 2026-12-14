@@ -19,6 +19,13 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: corsOrigin.split(',').map((origin) => origin.trim()),
     credentials: true,
+    exposedHeaders: [
+      'x-request-id',
+      'Content-Disposition',
+      'X-Export-Row-Count',
+      'X-Export-Log-Id',
+      'X-Report-Job-Id',
+    ],
   });
 
   app.setGlobalPrefix('api');

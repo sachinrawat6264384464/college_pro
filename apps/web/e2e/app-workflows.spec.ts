@@ -808,6 +808,118 @@ async function setupMockApi(
       });
     }
 
+    if (path === '/academic-years' && method === 'GET') {
+      return respondJson(route, 200, {
+        success: true,
+        data: [{ id: 'ay-1', label: '2026-2027', isCurrent: true }],
+        meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+      });
+    }
+
+    if (path === '/sections' && method === 'GET') {
+      return respondJson(route, 200, {
+        success: true,
+        data: [{ id: 'sec-a', name: 'A', branchId: 'br-cse', academicYearId: 'ay-1' }],
+        meta: { page: 1, limit: 100, total: 1, totalPages: 1 },
+      });
+    }
+
+    if (path === '/reports/departments' && method === 'GET') {
+      return respondJson(route, 200, {
+        success: true,
+        data: {
+          items: [
+            {
+              departmentId: DEPT_CSE.id,
+              departmentCode: DEPT_CSE.code,
+              departmentName: DEPT_CSE.name,
+              totalStudents: 48,
+              totalCoordinators: 2,
+              totalSubmissions: 14,
+              pendingSubmissions: 5,
+              approvedSubmissions: 8,
+              rejectedSubmissions: 1,
+              changesRequestedSubmissions: 0,
+              lateSubmissions: 1,
+            },
+          ],
+          summary: {
+            totalDepartments: 1,
+            totalStudents: 48,
+            totalSubmissions: 14,
+            pendingSubmissions: 5,
+          },
+        },
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      });
+    }
+
+    if (path === '/reports/students' && method === 'GET') {
+      return respondJson(route, 200, {
+        success: true,
+        data: {
+          items: [
+            {
+              studentId: 'stu-1',
+              enrollmentNumber: '2026CSE001',
+              studentName: 'Aarav Sharma',
+              email: 'student@college.edu',
+              departmentCode: DEPT_CSE.code,
+              branchCode: 'CSE',
+              sectionName: 'A',
+              academicYear: '2026-2027',
+              totalSubmissions: 3,
+              approvedCount: 2,
+              pendingCount: 1,
+              rejectedCount: 0,
+              totalApprovedPoints: 50,
+            },
+          ],
+          summary: {
+            totalStudents: 1,
+            totalSubmissions: 3,
+            approvedCount: 2,
+            totalApprovedPoints: 50,
+          },
+        },
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      });
+    }
+
+    if (path.startsWith('/reports/history') && method === 'GET') {
+      return respondJson(route, 200, {
+        success: true,
+        data: [
+          {
+            id: 'exp-log-1',
+            reportType: 'DEPARTMENTS',
+            format: 'CSV',
+            rowCount: 1,
+            createdAt: '2026-10-16T09:00:00.000Z',
+            exportedByUser: {
+              id: 'u-coord',
+              fullName: 'Prof. Vikram Menon',
+              email: 'coordinator.cse@college.edu',
+            },
+          },
+        ],
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 },
+      });
+    }
+
+    if (path === '/reports/export' && method === 'POST') {
+      return route.fulfill({
+        status: 200,
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8',
+          'Content-Disposition': 'attachment; filename="departments-report.csv"',
+          'X-Export-Row-Count': '1',
+          'X-Export-Log-Id': 'exp-log-2',
+        },
+        body: 'Department Code,Department Name\nCSE,Computer Science & Engineering\n',
+      });
+    }
+
     if (path === '/audit-logs' && method === 'GET') {
       return respondJson(route, 200, {
         success: true,
@@ -1111,5 +1223,53 @@ test.describe('College Management System — Critical UI Workflows (Mocked API)'
     await page.getByRole('button', { name: 'Back to sign in' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in.' })).toBeVisible();
     await page.waitForURL('**/login');
+  });
+
+  test('renders /reports analytics & CSV export download for Coordinator', async ({ page }) => {
+    await setupMockApi(page, {
+      initialUser: {
+        id: 'u-coord',
+        institutionId: INSTITUTION.id,
+        email: 'coordinator.cse@college.edu',
+        fullName: 'Prof. Vikram Menon',
+        roles: [RoleCode.DEPARTMENT_COORDINATOR],
+        institution: INSTITUTION,
+      },
+    });
+
+    await page.goto('/reports');
+    await expect(page.getByRole('heading', { name: 'Reports & Exports' })).toBeVisible();
+    await expect(page.getByText(DEPT_CSE.name)).toBeVisible();
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toBe('departments-report.csv');
+
+    await page.getByRole('tab', { name: 'Students' }).click();
+    await expect(page.getByText('Aarav Sharma')).toBeVisible();
+
+    await page.getByRole('tab', { name: /Export History/i }).click();
+    await expect(page.locator('#main-content').getByText('Prof. Vikram Menon')).toBeVisible();
+  });
+
+  test('renders /reports in read-only mode without export controls for Auditor', async ({ page }) => {
+    await setupMockApi(page, {
+      initialUser: {
+        id: 'u-auditor',
+        institutionId: INSTITUTION.id,
+        email: 'auditor@college.edu',
+        fullName: 'External Auditor',
+        roles: [RoleCode.AUDITOR],
+        institution: INSTITUTION,
+      },
+    });
+
+    await page.goto('/reports');
+    await expect(page.getByRole('heading', { name: 'Reports & Exports' })).toBeVisible();
+    await expect(page.getByText('Read-Only Auditor')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Export CSV' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Export XLSX' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Export PDF' })).toHaveCount(0);
   });
 });

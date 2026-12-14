@@ -97,6 +97,30 @@ export enum AnnouncementStatus {
   ARCHIVED = 'ARCHIVED',
 }
 
+export enum ReportFormat {
+  XLSX = 'XLSX',
+  CSV = 'CSV',
+  PDF = 'PDF',
+}
+
+export enum ReportJobStatus {
+  QUEUED = 'QUEUED',
+  PROCESSING = 'PROCESSING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+}
+
+export enum ReportType {
+  DEPARTMENTS = 'DEPARTMENTS',
+  STUDENTS = 'STUDENTS',
+  SEMESTERS = 'SEMESTERS',
+  SECTIONS = 'SECTIONS',
+  CATEGORIES = 'CATEGORIES',
+  PENDING_SUBMISSIONS = 'PENDING_SUBMISSIONS',
+  APPROVALS = 'APPROVALS',
+  COORDINATOR_ACTIVITY = 'COORDINATOR_ACTIVITY',
+}
+
 export interface PaginationMeta {
   page: number;
   limit: number;
