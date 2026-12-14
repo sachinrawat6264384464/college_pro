@@ -11,65 +11,115 @@ import {
 
 const prisma = new PrismaClient();
 
+const DEPARTMENT_SPECS = [
+  { code: 'IT', name: 'Information Technology' },
+  { code: 'DS', name: 'Data Science' },
+] as const;
+
+const PROGRAM_SPECS = [
+  { code: 'BTECH_IT', name: 'B.Tech Information Technology', departmentCode: 'IT', durationYears: 4 },
+  { code: 'BTECH_DS', name: 'B.Tech Data Science', departmentCode: 'DS', durationYears: 4 },
+] as const;
+
+const BRANCH_SPECS = [
+  { code: 'IT1', name: 'IT1', programCode: 'BTECH_IT', departmentCode: 'IT' },
+  { code: 'IT2', name: 'IT2', programCode: 'BTECH_IT', departmentCode: 'IT' },
+  { code: 'DS', name: 'DS', programCode: 'BTECH_DS', departmentCode: 'DS' },
+] as const;
+
+const ACADEMIC_YEAR_SPECS = [
+  {
+    label: '2nd Year',
+    isCurrent: true,
+    semesterNumber: 3,
+    semesterName: '2nd Year - Semester 3',
+  },
+  {
+    label: '3rd Year',
+    isCurrent: false,
+    semesterNumber: 5,
+    semesterName: '3rd Year - Semester 5',
+  },
+  {
+    label: '4th Year',
+    isCurrent: false,
+    semesterNumber: 7,
+    semesterName: '4th Year - Semester 7',
+  },
+] as const;
+
 const COORDINATOR_SEED_ACCOUNTS: Array<{
   email: string;
   fullName: string;
-  departmentCode: string;
-  departmentName: string;
+  yearLabel: '2nd Year' | '3rd Year' | '4th Year';
+  branchCode: 'IT1' | 'IT2' | 'DS';
+  departmentCode: 'IT' | 'DS';
 }> = [
+  // 2nd Year (3 Coordinators: IT1, IT2, DS)
   {
-    email: 'coordinator.cse@college.edu',
-    fullName: 'Prof. Vikram Menon',
-    departmentCode: 'CSE',
-    departmentName: 'Computer Science & Engineering',
-  },
-  {
-    email: 'coordinator.it@college.edu',
-    fullName: 'Prof. Ananya Nair',
+    email: 'coordinator.2nd.it1@college.edu',
+    fullName: 'Prof. Vikram Menon (2nd Year IT1)',
+    yearLabel: '2nd Year',
+    branchCode: 'IT1',
     departmentCode: 'IT',
-    departmentName: 'Information Technology',
   },
   {
-    email: 'coordinator.ece@college.edu',
-    fullName: 'Dr. Rajesh Kulkarni',
-    departmentCode: 'ECE',
-    departmentName: 'Electronics & Communication Engineering',
+    email: 'coordinator.2nd.it2@college.edu',
+    fullName: 'Prof. Ananya Nair (2nd Year IT2)',
+    yearLabel: '2nd Year',
+    branchCode: 'IT2',
+    departmentCode: 'IT',
   },
   {
-    email: 'coordinator.ds@college.edu',
-    fullName: 'Prof. Neha Deshmukh',
+    email: 'coordinator.2nd.ds@college.edu',
+    fullName: 'Prof. Neha Deshmukh (2nd Year DS)',
+    yearLabel: '2nd Year',
+    branchCode: 'DS',
     departmentCode: 'DS',
-    departmentName: 'Data Science & Analytics',
+  },
+  // 3rd Year (3 Coordinators: IT1, IT2, DS)
+  {
+    email: 'coordinator.3rd.it1@college.edu',
+    fullName: 'Dr. Karthik Iyer (3rd Year IT1)',
+    yearLabel: '3rd Year',
+    branchCode: 'IT1',
+    departmentCode: 'IT',
   },
   {
-    email: 'coordinator.ai@college.edu',
-    fullName: 'Dr. Karthik Iyer',
-    departmentCode: 'AIML',
-    departmentName: 'Artificial Intelligence & Machine Learning',
+    email: 'coordinator.3rd.it2@college.edu',
+    fullName: 'Prof. Suresh Patel (3rd Year IT2)',
+    yearLabel: '3rd Year',
+    branchCode: 'IT2',
+    departmentCode: 'IT',
   },
   {
-    email: 'coordinator.mech@college.edu',
-    fullName: 'Prof. Suresh Patel',
-    departmentCode: 'MECH',
-    departmentName: 'Mechanical Engineering',
+    email: 'coordinator.3rd.ds@college.edu',
+    fullName: 'Dr. Rajesh Kulkarni (3rd Year DS)',
+    yearLabel: '3rd Year',
+    branchCode: 'DS',
+    departmentCode: 'DS',
+  },
+  // 4th Year (3 Coordinators: IT1, IT2, DS)
+  {
+    email: 'coordinator.4th.it1@college.edu',
+    fullName: 'Dr. Meera Joshi (4th Year IT1)',
+    yearLabel: '4th Year',
+    branchCode: 'IT1',
+    departmentCode: 'IT',
   },
   {
-    email: 'coordinator.civil@college.edu',
-    fullName: 'Dr. Meera Joshi',
-    departmentCode: 'CIVIL',
-    departmentName: 'Civil Engineering',
+    email: 'coordinator.4th.it2@college.edu',
+    fullName: 'Prof. Arvind Verma (4th Year IT2)',
+    yearLabel: '4th Year',
+    branchCode: 'IT2',
+    departmentCode: 'IT',
   },
   {
-    email: 'coordinator.eee@college.edu',
-    fullName: 'Prof. Arvind Verma',
-    departmentCode: 'EEE',
-    departmentName: 'Electrical & Electronics Engineering',
-  },
-  {
-    email: 'coordinator.mca@college.edu',
-    fullName: 'Dr. Priya Chatterjee',
-    departmentCode: 'MCA',
-    departmentName: 'Master of Computer Applications',
+    email: 'coordinator.4th.ds@college.edu',
+    fullName: 'Dr. Priya Chatterjee (4th Year DS)',
+    yearLabel: '4th Year',
+    branchCode: 'DS',
+    departmentCode: 'DS',
   },
 ];
 
@@ -114,7 +164,9 @@ async function main(): Promise<void> {
   if (rawCustomPasswords) {
     const parsed = JSON.parse(rawCustomPasswords) as unknown;
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-      throw new Error('DEMO_COORDINATOR_PASSWORDS_JSON must be a JSON object mapping email to password.');
+      throw new Error(
+        'DEMO_COORDINATOR_PASSWORDS_JSON must be a JSON object mapping email to password.',
+      );
     }
     customPasswords = parsed as Record<string, string>;
   }
@@ -205,211 +257,328 @@ async function main(): Promise<void> {
     });
   }
 
-  const coordinatorUserId = userMap.get('coordinator.cse@college.edu')!;
+  const primaryCoordinatorId = userMap.get('coordinator.2nd.it1@college.edu')!;
+  const itHeadId = userMap.get('coordinator.2nd.it1@college.edu')!;
+  const dsHeadId = userMap.get('coordinator.2nd.ds@college.edu')!;
   const studentUserId = userMap.get('student@college.edu')!;
 
-  const departmentMap = new Map<string, { id: string }>();
-  for (const coord of COORDINATOR_SEED_ACCOUNTS) {
-    const coordId = userMap.get(coord.email)!;
+  // 1. Departments: IT (for IT1 & IT2) and DS (for DS)
+  const departmentMap = new Map<string, string>();
+  for (const deptSpec of DEPARTMENT_SPECS) {
+    const hodUserId = deptSpec.code === 'IT' ? itHeadId : dsHeadId;
     const dept = await prisma.department.upsert({
       where: {
-        institutionId_code: { institutionId: institution.id, code: coord.departmentCode },
+        institutionId_code: { institutionId: institution.id, code: deptSpec.code },
       },
-      update: { name: coord.departmentName, hodUserId: coordId, isActive: true },
+      update: { name: deptSpec.name, hodUserId, isActive: true, deletedAt: null },
       create: {
         institutionId: institution.id,
         campusId: campus.id,
-        code: coord.departmentCode,
-        name: coord.departmentName,
-        hodUserId: coordId,
+        code: deptSpec.code,
+        name: deptSpec.name,
+        hodUserId,
         isActive: true,
       },
     });
-    departmentMap.set(coord.departmentCode, { id: dept.id });
+    departmentMap.set(deptSpec.code, dept.id);
   }
 
-  const cseDept = departmentMap.get('CSE')!;
-
-  const btechProg = await prisma.program.upsert({
-    where: {
-      institutionId_code: { institutionId: institution.id, code: 'BTECH' },
-    },
-    update: { name: 'Bachelor of Technology', departmentId: cseDept.id, isActive: true },
-    create: {
-      institutionId: institution.id,
-      departmentId: cseDept.id,
-      code: 'BTECH',
-      name: 'Bachelor of Technology',
-      durationYears: 4,
-      isActive: true,
-    },
-  });
-
-  const cseBranch = await prisma.branch.upsert({
-    where: {
-      institutionId_code: { institutionId: institution.id, code: 'CSE' },
-    },
-    update: { name: 'B.Tech CSE', programId: btechProg.id, isActive: true },
-    create: {
-      institutionId: institution.id,
-      programId: btechProg.id,
-      code: 'CSE',
-      name: 'B.Tech CSE',
-      isActive: true,
-    },
-  });
-
-  const academicYear = await prisma.academicYear.upsert({
-    where: {
-      institutionId_label: { institutionId: institution.id, label: '2026-2027' },
-    },
-    update: { isCurrent: true, isActive: true },
-    create: {
-      institutionId: institution.id,
-      label: '2026-2027',
-      startDate: new Date('2026-08-01T00:00:00.000Z'),
-      endDate: new Date('2027-06-30T00:00:00.000Z'),
-      isCurrent: true,
-      isActive: true,
-    },
-  });
-
-  const sectionA = await prisma.section.upsert({
-    where: {
-      institutionId_branchId_academicYearId_name: {
-        institutionId: institution.id,
-        branchId: cseBranch.id,
-        academicYearId: academicYear.id,
-        name: 'A',
+  // 2. Programs
+  const programMap = new Map<string, string>();
+  for (const progSpec of PROGRAM_SPECS) {
+    const departmentId = departmentMap.get(progSpec.departmentCode)!;
+    const prog = await prisma.program.upsert({
+      where: {
+        institutionId_code: { institutionId: institution.id, code: progSpec.code },
       },
-    },
-    update: { capacity: 60, isActive: true },
-    create: {
-      institutionId: institution.id,
-      branchId: cseBranch.id,
-      academicYearId: academicYear.id,
-      name: 'A',
-      capacity: 60,
-      isActive: true,
-    },
-  });
-
-  const semester1 = await prisma.semester.upsert({
-    where: {
-      institutionId_academicYearId_number: {
-        institutionId: institution.id,
-        academicYearId: academicYear.id,
-        number: 1,
+      update: {
+        name: progSpec.name,
+        departmentId,
+        durationYears: progSpec.durationYears,
+        isActive: true,
+        deletedAt: null,
       },
-    },
-    update: {
-      name: 'Odd Semester 2026',
-      status: SemesterStatus.ACTIVE,
-      allowLateSubmissions: true,
-      submissionDeadline: new Date('2026-12-28T23:59:59.000Z'),
-      lateSubmissionUntil: new Date('2026-12-31T23:59:59.000Z'),
-    },
-    create: {
-      institutionId: institution.id,
-      academicYearId: academicYear.id,
-      number: 1,
-      name: 'Odd Semester 2026',
-      startDate: new Date('2026-08-01T00:00:00.000Z'),
-      endDate: new Date('2026-12-31T00:00:00.000Z'),
-      submissionDeadline: new Date('2026-12-28T23:59:59.000Z'),
-      allowLateSubmissions: true,
-      lateSubmissionUntil: new Date('2026-12-31T23:59:59.000Z'),
-      status: SemesterStatus.ACTIVE,
-    },
-  });
-
-  const existingCoordAssignment = await prisma.coordinatorAssignment.findFirst({
-    where: {
-      institutionId: institution.id,
-      coordinatorUserId,
-      departmentId: cseDept.id,
-      branchId: cseBranch.id,
-      academicYearId: academicYear.id,
-      sectionId: sectionA.id,
-      deletedAt: null,
-    },
-  });
-  if (!existingCoordAssignment) {
-    await prisma.coordinatorAssignment.create({
-      data: {
+      create: {
         institutionId: institution.id,
-        coordinatorUserId,
-        departmentId: cseDept.id,
-        branchId: cseBranch.id,
-        academicYearId: academicYear.id,
-        sectionId: sectionA.id,
-        assignedBy: coordinatorUserId,
+        departmentId,
+        code: progSpec.code,
+        name: progSpec.name,
+        durationYears: progSpec.durationYears,
         isActive: true,
       },
     });
+    programMap.set(progSpec.code, prog.id);
   }
 
-  for (const coord of COORDINATOR_SEED_ACCOUNTS.slice(1)) {
-    const coordId = userMap.get(coord.email)!;
-    const dept = departmentMap.get(coord.departmentCode)!;
-    const existingDeptAssignment = await prisma.coordinatorAssignment.findFirst({
+  // 3. Only 3 Branches: IT1, IT2, DS
+  const branchMap = new Map<string, string>();
+  for (const branchSpec of BRANCH_SPECS) {
+    const programId = programMap.get(branchSpec.programCode)!;
+    const branch = await prisma.branch.upsert({
+      where: {
+        institutionId_code: { institutionId: institution.id, code: branchSpec.code },
+      },
+      update: { name: branchSpec.name, programId, isActive: true, deletedAt: null },
+      create: {
+        institutionId: institution.id,
+        programId,
+        code: branchSpec.code,
+        name: branchSpec.name,
+        isActive: true,
+      },
+    });
+    branchMap.set(branchSpec.code, branch.id);
+  }
+
+  // 4. Only 3 Academic Years (2nd Year, 3rd Year, 4th Year) + active semester per year
+  const yearMap = new Map<string, string>();
+  const semesterByYearMap = new Map<string, string>();
+  for (const yearSpec of ACADEMIC_YEAR_SPECS) {
+    const academicYear = await prisma.academicYear.upsert({
+      where: {
+        institutionId_label: { institutionId: institution.id, label: yearSpec.label },
+      },
+      update: {
+        isCurrent: yearSpec.isCurrent,
+        isActive: true,
+        deletedAt: null,
+      },
+      create: {
+        institutionId: institution.id,
+        label: yearSpec.label,
+        startDate: new Date('2026-08-01T00:00:00.000Z'),
+        endDate: new Date('2027-06-30T00:00:00.000Z'),
+        isCurrent: yearSpec.isCurrent,
+        isActive: true,
+      },
+    });
+    yearMap.set(yearSpec.label, academicYear.id);
+
+    const semester = await prisma.semester.upsert({
+      where: {
+        institutionId_academicYearId_number: {
+          institutionId: institution.id,
+          academicYearId: academicYear.id,
+          number: yearSpec.semesterNumber,
+        },
+      },
+      update: {
+        name: yearSpec.semesterName,
+        status: SemesterStatus.ACTIVE,
+        allowLateSubmissions: true,
+        submissionDeadline: new Date('2026-12-28T23:59:59.000Z'),
+        lateSubmissionUntil: new Date('2026-12-31T23:59:59.000Z'),
+        deletedAt: null,
+      },
+      create: {
+        institutionId: institution.id,
+        academicYearId: academicYear.id,
+        number: yearSpec.semesterNumber,
+        name: yearSpec.semesterName,
+        startDate: new Date('2026-08-01T00:00:00.000Z'),
+        endDate: new Date('2026-12-31T00:00:00.000Z'),
+        submissionDeadline: new Date('2026-12-28T23:59:59.000Z'),
+        allowLateSubmissions: true,
+        lateSubmissionUntil: new Date('2026-12-31T23:59:59.000Z'),
+        status: SemesterStatus.ACTIVE,
+      },
+    });
+    semesterByYearMap.set(yearSpec.label, semester.id);
+  }
+
+  // 5. Sections for every Year x Branch (3 years x 3 branches = 9 sections)
+  const sectionMap = new Map<string, string>();
+  for (const yearSpec of ACADEMIC_YEAR_SPECS) {
+    const academicYearId = yearMap.get(yearSpec.label)!;
+    for (const branchSpec of BRANCH_SPECS) {
+      const branchId = branchMap.get(branchSpec.code)!;
+      const section = await prisma.section.upsert({
+        where: {
+          institutionId_branchId_academicYearId_name: {
+            institutionId: institution.id,
+            branchId,
+            academicYearId,
+            name: 'A',
+          },
+        },
+        update: { capacity: 60, isActive: true, deletedAt: null },
+        create: {
+          institutionId: institution.id,
+          branchId,
+          academicYearId,
+          name: 'A',
+          capacity: 60,
+          isActive: true,
+        },
+      });
+      sectionMap.set(`${yearSpec.label}:${branchSpec.code}`, section.id);
+    }
+  }
+
+  // 6. Coordinator assignments: 3 in 2nd Year, 3 in 3rd Year, 3 in 4th Year (IT1, IT2, DS)
+  for (const coord of COORDINATOR_SEED_ACCOUNTS) {
+    const coordinatorUserId = userMap.get(coord.email)!;
+    const departmentId = departmentMap.get(coord.departmentCode)!;
+    const branchId = branchMap.get(coord.branchCode)!;
+    const academicYearId = yearMap.get(coord.yearLabel)!;
+    const sectionId = sectionMap.get(`${coord.yearLabel}:${coord.branchCode}`)!;
+
+    const existing = await prisma.coordinatorAssignment.findFirst({
       where: {
         institutionId: institution.id,
-        coordinatorUserId: coordId,
-        departmentId: dept.id,
+        coordinatorUserId,
+        departmentId,
+        branchId,
+        academicYearId,
+        sectionId,
         deletedAt: null,
       },
     });
-    if (!existingDeptAssignment) {
+    if (!existing) {
       await prisma.coordinatorAssignment.create({
         data: {
           institutionId: institution.id,
-          coordinatorUserId: coordId,
-          departmentId: dept.id,
-          academicYearId: academicYear.id,
-          assignedBy: coordinatorUserId,
+          coordinatorUserId,
+          departmentId,
+          branchId,
+          academicYearId,
+          sectionId,
+          assignedBy: primaryCoordinatorId,
           isActive: true,
         },
       });
     }
   }
 
+  // 7. Student profile & enrollment pinned to 2nd Year - IT1 - Section A - Semester 3
+  const defaultYearId = yearMap.get('2nd Year')!;
+  const defaultBranchId = branchMap.get('IT1')!;
+  const defaultSectionId = sectionMap.get('2nd Year:IT1')!;
+  const defaultSemesterId = semesterByYearMap.get('2nd Year')!;
+
   const studentProfile = await prisma.studentProfile.upsert({
     where: { userId: studentUserId },
-    update: { status: StudentStatus.ACTIVE, deletedAt: null },
+    update: {
+      enrollmentNumber: '2026IT1001',
+      rollNumber: 'IT1-01',
+      status: StudentStatus.ACTIVE,
+      deletedAt: null,
+    },
     create: {
       institutionId: institution.id,
       userId: studentUserId,
-      enrollmentNumber: '2026CSE001',
-      rollNumber: 'CSE-01',
+      enrollmentNumber: '2026IT1001',
+      rollNumber: 'IT1-01',
       admissionYear: 2026,
       status: StudentStatus.ACTIVE,
     },
   });
 
-  const enrollment = await prisma.studentEnrollment.upsert({
+  // Remove any obsolete demo enrollments pointing outside 2nd/3rd/4th Year or outside IT1/IT2/DS
+  const validYearIds = [...yearMap.values()];
+  const validBranchIds = [...branchMap.values()];
+  const validSemesterIds = [...semesterByYearMap.values()];
+
+  const currentEnrollment = await prisma.studentEnrollment.upsert({
     where: {
       studentId_semesterId: {
         studentId: studentProfile.id,
-        semesterId: semester1.id,
+        semesterId: defaultSemesterId,
       },
     },
     update: {
-      branchId: cseBranch.id,
-      academicYearId: academicYear.id,
-      sectionId: sectionA.id,
+      branchId: defaultBranchId,
+      academicYearId: defaultYearId,
+      sectionId: defaultSectionId,
       status: EnrollmentStatus.ACTIVE,
     },
     create: {
       studentId: studentProfile.id,
-      branchId: cseBranch.id,
-      academicYearId: academicYear.id,
-      sectionId: sectionA.id,
-      semesterId: semester1.id,
+      branchId: defaultBranchId,
+      academicYearId: defaultYearId,
+      sectionId: defaultSectionId,
+      semesterId: defaultSemesterId,
       status: EnrollmentStatus.ACTIVE,
     },
   });
 
+  // Reassign any existing demo submissions for this student to the valid 2nd Year IT1 semester/enrollment
+  await prisma.achievementSubmission.updateMany({
+    where: {
+      institutionId: institution.id,
+      studentId: studentProfile.id,
+      semesterId: { notIn: validSemesterIds },
+    },
+    data: {
+      enrollmentId: currentEnrollment.id,
+      semesterId: defaultSemesterId,
+    },
+  });
+
+  // Clean up obsolete demo structure (old CSE/ECE/AIML/MECH/CIVIL/EEE/MCA branches, depts, 2026-2027 year, old demo coordinators)
+  const validCoordEmails = COORDINATOR_SEED_ACCOUNTS.map((c) => c.email);
+  const validSectionIds = [...sectionMap.values()];
+  const validProgramIds = [...programMap.values()];
+  const validDeptIds = [...departmentMap.values()];
+
+  await prisma.coordinatorAssignment.deleteMany({
+    where: {
+      institutionId: institution.id,
+      OR: [
+        { branchId: { notIn: validBranchIds } },
+        { academicYearId: { notIn: validYearIds } },
+        { departmentId: { notIn: validDeptIds } },
+        { coordinator: { email: { notIn: validCoordEmails } } },
+      ],
+    },
+  });
+
+  await prisma.studentEnrollment.deleteMany({
+    where: {
+      student: { institutionId: institution.id },
+      OR: [
+        { branchId: { notIn: validBranchIds } },
+        { academicYearId: { notIn: validYearIds } },
+        { semesterId: { notIn: validSemesterIds } },
+      ],
+    },
+  });
+
+  await prisma.section.deleteMany({
+    where: { institutionId: institution.id, id: { notIn: validSectionIds } },
+  });
+  await prisma.semester.deleteMany({
+    where: { institutionId: institution.id, id: { notIn: validSemesterIds } },
+  });
+  await prisma.academicYear.deleteMany({
+    where: { institutionId: institution.id, id: { notIn: validYearIds } },
+  });
+  await prisma.branch.deleteMany({
+    where: { institutionId: institution.id, id: { notIn: validBranchIds } },
+  });
+  await prisma.program.deleteMany({
+    where: { institutionId: institution.id, id: { notIn: validProgramIds } },
+  });
+  await prisma.department.deleteMany({
+    where: { institutionId: institution.id, id: { notIn: validDeptIds } },
+  });
+
+  const keepEmails = [...validCoordEmails, 'student@college.edu'];
+  const obsoleteUsers = await prisma.user.findMany({
+    where: { institutionId: institution.id, email: { notIn: keepEmails } },
+    select: { id: true },
+  });
+  const obsoleteUserIds = obsoleteUsers.map((u) => u.id);
+  if (obsoleteUserIds.length > 0) {
+    await prisma.auditLog.deleteMany({
+      where: { institutionId: institution.id, actorId: { in: obsoleteUserIds } },
+    });
+    await prisma.user.deleteMany({
+      where: { institutionId: institution.id, id: { in: obsoleteUserIds } },
+    });
+  }
+
+  // 8. Achievement Categories & Sample Submission
   const hackCategory = await prisma.achievementCategory.upsert({
     where: {
       institutionId_code: { institutionId: institution.id, code: 'HACKATHON' },
@@ -430,7 +599,12 @@ async function main(): Promise<void> {
     where: {
       institutionId_code: { institutionId: institution.id, code: 'WORKSHOP' },
     },
-    update: { name: 'Technical Workshop / Seminar', requiresCertificate: false, maxPoints: 10, isActive: true },
+    update: {
+      name: 'Technical Workshop / Seminar',
+      requiresCertificate: false,
+      maxPoints: 10,
+      isActive: true,
+    },
     create: {
       institutionId: institution.id,
       code: 'WORKSHOP',
@@ -455,8 +629,8 @@ async function main(): Promise<void> {
       data: {
         institutionId: institution.id,
         studentId: studentProfile.id,
-        enrollmentId: enrollment.id,
-        semesterId: semester1.id,
+        enrollmentId: currentEnrollment.id,
+        semesterId: defaultSemesterId,
         categoryId: hackCategory.id,
         eventName: 'Smart India Hackathon 2026',
         organizerName: 'AICTE Innovation Cell',
@@ -479,7 +653,9 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log(`Seeded institution ${institution.code} and ${ROLE_USERS.length} role users successfully.`);
+  console.log(
+    `Seeded institution ${institution.code} (${BRANCH_SPECS.length} branches across ${ACADEMIC_YEAR_SPECS.length} years, ${COORDINATOR_SEED_ACCOUNTS.length} coordinators, 1 student) successfully.`,
+  );
 }
 
 main()
