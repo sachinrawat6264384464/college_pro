@@ -478,9 +478,13 @@ model StudentProfile {
   guardianName     String?       @map("guardian_name") @db.VarChar(160)
   guardianPhone    String?       @map("guardian_phone") @db.VarChar(32)
   address          String?       @db.VarChar(500)
-  status           StudentStatus @default(ACTIVE)
-  graduatedAt      DateTime?     @map("graduated_at")
-  createdAt        DateTime      @default(now()) @map("created_at")
+  status                 StudentStatus @default(ACTIVE)
+  graduatedAt            DateTime?     @map("graduated_at")
+  issuedPasswordEnc      String?       @map("issued_password_enc") @db.Text
+  credentialsIssuedAt    DateTime?     @map("credentials_issued_at")
+  credentialsSentAt      DateTime?     @map("credentials_sent_at")
+  credentialsActivatedAt DateTime?     @map("credentials_activated_at")
+  createdAt              DateTime      @default(now()) @map("created_at")
   updatedAt        DateTime      @updatedAt @map("updated_at")
   deletedAt        DateTime?     @map("deleted_at")
 

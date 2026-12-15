@@ -33,7 +33,10 @@ import { BulkImportService } from './bulk-import.service';
 import {
   BulkImportCommitOptionsDto,
   CreateStudentDto,
+  IssueStudentCredentialsDto,
   PromoteStudentEnrollmentDto,
+  SendStudentCredentialsEmailDto,
+  StudentCredentialsQueryDto,
   StudentQueryDto,
   UpdateStudentAdminDto,
   UpdateStudentSelfContactDto,
@@ -148,6 +151,68 @@ export class StudentsController {
     return { success: true, data: res.items, meta: res.meta };
   }
 
+  @Get('credentials')
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
+  @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({
+    accessType: 'READ',
+    allowHodRead: true,
+    allowCoordinatorRead: true,
+    allowNarrowedParentList: true,
+  })
+  @ApiOperation({ summary: 'List scoped student login credentials and issuance status' })
+  async listCredentials(
+    @CurrentScope() scope: ResolvedAccessScope,
+    @Query() query: StudentCredentialsQueryDto,
+  ) {
+    const res = await this.studentsService.listCredentials(scope, query);
+    return {
+      success: true,
+      data: { items: res.items, summary: res.summary },
+      meta: res.meta,
+    };
+  }
+
+  @Post('credentials/issue-bulk')
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
+  @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({ accessType: 'WRITE', allowCoordinatorWrite: true })
+  @ApiOperation({
+    summary: 'Generate enrollment-based usernames and encrypted temporary passwords for scoped students',
+  })
+  async issueCredentials(
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentScope() scope: ResolvedAccessScope,
+    @Body() dto: IssueStudentCredentialsDto,
+    @Req() req: Request,
+  ) {
+    return this.studentsService.issueCredentials(user, scope, dto, extractRequestClientMeta(req));
+  }
+
+  @Post('credentials/send-emails')
+  @UseGuards(ScopeGuard)
+  @Roles(RoleCode.ADMIN, RoleCode.DEPARTMENT_COORDINATOR)
+  @RequirePermissions(PermissionCode.STUDENTS_MANAGE)
+  @CheckScope({ accessType: 'WRITE', allowCoordinatorWrite: true })
+  @ApiOperation({
+    summary: 'Email onboarding username, password, and portal instructions to scoped students in one click',
+  })
+  async sendCredentialEmails(
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentScope() scope: ResolvedAccessScope,
+    @Body() dto: SendStudentCredentialsEmailDto,
+    @Req() req: Request,
+  ) {
+    return this.studentsService.sendCredentialEmails(
+      user,
+      scope,
+      dto,
+      extractRequestClientMeta(req),
+    );
+  }
+
   @Get(':id')
   @UseGuards(ScopeGuard)
   @RequirePermissions(PermissionCode.STUDENTS_READ)
@@ -164,7 +229,9 @@ export class StudentsController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,
   ) {
-    return this.studentsService.findById(user.institutionId, id);
+    const canViewCredentials =
+      user.roles.includes(RoleCode.ADMIN) || user.roles.includes(RoleCode.DEPARTMENT_COORDINATOR);
+    return this.studentsService.findById(user.institutionId, id, canViewCredentials);
   }
 
   @Post()

@@ -21,6 +21,7 @@ export const CORE_QUERY_KEYS = {
     ['coordinators', 'assignments', params] as const,
   coordinatorWorkload: (deptId?: string) => ['coordinators', 'workload', deptId ?? 'all'] as const,
   students: (params: Record<string, unknown>) => ['students', params] as const,
+  studentCredentials: (params: Record<string, unknown>) => ['students', 'credentials', params] as const,
   studentDetail: (id: string) => ['students', 'detail', id] as const,
   studentMe: ['students', 'me'] as const,
 };
@@ -372,6 +373,20 @@ export function useStudentDetailQuery(id: string) {
   });
 }
 
+export function useStudentCredentialsQuery(params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  semesterId?: string;
+  credentialStatus?: 'ALL' | 'PENDING' | 'GENERATED' | 'EMAILED' | 'ACTIVATED';
+  sortOrder?: 'asc' | 'desc';
+}) {
+  return useQuery({
+    queryKey: CORE_QUERY_KEYS.studentCredentials(params),
+    queryFn: () => studentsApi.listCredentials(params),
+  });
+}
+
 export function useMyStudentProfileQuery(enabled = true) {
   return useQuery({
     queryKey: CORE_QUERY_KEYS.studentMe,
@@ -474,6 +489,49 @@ export function useStudentMutations(studentId?: string) {
         invalidateStudents();
       },
       onError: (err) => toast.error('Bulk import commit failed', getFriendlyErrorMessage(err)),
+    }),
+    issueCredentials: useMutation({
+      mutationFn: studentsApi.issueCredentials,
+      onSuccess: (res) => {
+        if (res.issuedCount > 0) {
+          toast.success(
+            'Credentials assigned',
+            `Generated username & password for ${res.issuedCount} student(s).`,
+          );
+        } else {
+          toast.info(
+            'No new credentials needed',
+            'All matching active students already have issued credentials.',
+          );
+        }
+        invalidateStudents();
+      },
+      onError: (err) => toast.error('Unable to issue credentials', getFriendlyErrorMessage(err)),
+    }),
+    sendCredentialEmails: useMutation({
+      mutationFn: studentsApi.sendCredentialEmails,
+      onSuccess: (res) => {
+        if (res.sentCount > 0 && res.failedCount === 0) {
+          toast.success(
+            'Credential emails sent',
+            `Emailed login details & instructions to ${res.sentCount} student(s).`,
+          );
+        } else if (res.sentCount > 0) {
+          toast.warning(
+            'Partially delivered',
+            `Sent ${res.sentCount} email(s), ${res.failedCount} failed.`,
+          );
+        } else if (res.skippedNoCredentialsCount > 0) {
+          toast.warning(
+            'Generate credentials first',
+            `${res.skippedNoCredentialsCount} student(s) do not have an issued password yet.`,
+          );
+        } else {
+          toast.info('No eligible emails', 'No matching students required email delivery.');
+        }
+        invalidateStudents();
+      },
+      onError: (err) => toast.error('Email delivery failed', getFriendlyErrorMessage(err)),
     }),
   };
 }

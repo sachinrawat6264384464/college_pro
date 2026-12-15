@@ -5,7 +5,19 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { EnrollmentStatus, RoleCode, StudentStatus } from '@cms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, ArrowUpRight, Archive, Edit3, ShieldAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Archive,
+  Copy,
+  Edit3,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Mail,
+  RefreshCw,
+  ShieldAlert,
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { PageHeader } from '@/components/common/page-header';
@@ -55,6 +67,7 @@ import {
 } from '@/features/core/schemas';
 import { getFriendlyErrorMessage } from '@/lib/api-error';
 import { hasAnyRole, useAuthStore } from '@/stores/auth-store';
+import { toast } from '@/stores/toast-store';
 
 export function StudentDetailView({ studentId }: { studentId: string }) {
   const router = useRouter();
@@ -72,6 +85,8 @@ export function StudentDetailView({ studentId }: { studentId: string }) {
   const [promoteOpen, setPromoteOpen] = useState(false);
   const [statusOpen, setStatusOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [showIssuedPassword, setShowIssuedPassword] = useState(false);
+  const [resetCredOpen, setResetCredOpen] = useState(false);
 
   const editForm = useForm<UpdateStudentAdminFormValues>({
     resolver: zodResolver(updateStudentAdminSchema),
@@ -198,9 +213,163 @@ export function StudentDetailView({ studentId }: { studentId: string }) {
               <dt className="text-xs text-muted-foreground">Address</dt>
               <dd className="font-medium">{student.address || '—'}</dd>
             </div>
-          </dl>
-        </CardContent>
-      </Card>
+            </dl>
+          </CardContent>
+        </Card>
+
+        {canManage ? (
+          <Card>
+            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Portal Login Credentials
+                </CardTitle>
+                <CardDescription>
+                  Student signs in using Enrollment Number as Username (or registered email) and issued password.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={mutations.issueCredentials.isPending}
+                  onClick={() => {
+                    if (student.issuedPassword) {
+                      setResetCredOpen(true);
+                    } else {
+                      void mutations.issueCredentials.mutateAsync({
+                        studentIds: [student.id],
+                        regenerateAll: true,
+                      });
+                    }
+                  }}
+                >
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  {student.issuedPassword ? 'Reset Password' : 'Assign Username & Password'}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!student.issuedPassword || mutations.sendCredentialEmails.isPending}
+                  onClick={() =>
+                    void mutations.sendCredentialEmails.mutateAsync({
+                      studentIds: [student.id],
+                    })
+                  }
+                >
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                  {mutations.sendCredentialEmails.isPending ? 'Sending...' : 'Send to Student Email'}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <dl className="grid gap-4 text-sm sm:grid-cols-3">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Login Username (Enrollment #)</dt>
+                  <dd className="mt-1 flex items-center gap-2 font-mono font-semibold text-foreground">
+                    <span>{student.loginUsername ?? student.enrollmentNumber}</span>
+                    <button
+                      type="button"
+                      aria-label="Copy username"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(
+                          student.loginUsername ?? student.enrollmentNumber,
+                        );
+                        toast.success('Username copied');
+                      }}
+                      className="text-muted-foreground hover:text-foreground"
+                    >
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Temporary Password</dt>
+                  <dd className="mt-1 flex items-center gap-2">
+                    {student.credentialStatus === 'ACTIVATED' ? (
+                      <Badge variant="success">Changed by Student</Badge>
+                    ) : student.issuedPassword ? (
+                      <>
+                        <span className="rounded bg-muted px-2 py-0.5 font-mono text-xs font-semibold">
+                          {showIssuedPassword ? student.issuedPassword : '••••••••••••'}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={showIssuedPassword ? 'Hide password' : 'Show password'}
+                          onClick={() => setShowIssuedPassword((v) => !v)}
+                          className="text-muted-foreground hover:text-foreground"
+                        >
+                          {showIssuedPassword ? (
+                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Copy temporary password"
+                          onClick={() => {
+                            void navigator.clipboard?.writeText(student.issuedPassword ?? '');
+                            toast.success('Temporary password copied');
+                          }}
+                          className="text-muted-foreground hover:text-foreground"
+                        >
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </>
+                    ) : (
+                      <Badge variant="warning">Not Assigned Yet</Badge>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Delivery Status</dt>
+                  <dd className="mt-1 flex flex-col gap-1">
+                    <div>
+                      <Badge
+                        variant={
+                          student.credentialStatus === 'EMAILED' ||
+                          student.credentialStatus === 'ACTIVATED'
+                            ? 'success'
+                            : student.credentialStatus === 'GENERATED'
+                              ? 'info'
+                              : 'secondary'
+                        }
+                      >
+                        {student.credentialStatus ?? 'PENDING'}
+                      </Badge>
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {student.credentialsSentAt
+                        ? `Emailed: ${new Date(student.credentialsSentAt).toLocaleString()}`
+                        : student.credentialsIssuedAt
+                          ? `Issued: ${new Date(student.credentialsIssuedAt).toLocaleString()}`
+                          : 'Click Assign Username & Password to generate'}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <ConfirmDialog
+          open={resetCredOpen}
+          onOpenChange={setResetCredOpen}
+          title="Regenerate student login password?"
+          description={`This will generate a new temporary password for ${student.user.fullName} (${student.enrollmentNumber}) and revoke active sessions until they sign in again.`}
+          confirmLabel="Generate New Password"
+          onConfirm={async () => {
+            await mutations.issueCredentials.mutateAsync({
+              studentIds: [student.id],
+              regenerateAll: true,
+            });
+            setResetCredOpen(false);
+            setShowIssuedPassword(true);
+          }}
+        />
 
       <Card>
         <CardHeader>

@@ -77,10 +77,12 @@ describe('Auth Forms & Route Protection', () => {
     renderWithQuery(<LoginForm />);
 
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText('Enter a valid institutional email address')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Enter a valid institutional email or enrollment number'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Password is required')).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/Institutional Email/), 'student@college.edu');
+    await user.type(screen.getByLabelText(/Institutional Email/i), 'student@college.edu');
     await user.type(screen.getByLabelText(/^Password/), 'StrongPass!1');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -89,6 +91,40 @@ describe('Auth Forms & Route Protection', () => {
     });
     expect(useAuthStore.getState().accessToken).toBe('jwt-in-memory-token');
     expect(window.localStorage.length).toBe(0);
+    expect(replaceMock).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('allows Student sign-in using Enrollment Number as username', async () => {
+    const user = userEvent.setup();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      jsonResponse({
+        success: true,
+        data: {
+          accessToken: 'jwt-enrollment-token',
+          expiresIn: '15m',
+          user: {
+            id: 'stu-1',
+            institutionId: 'inst-1',
+            email: 'student@college.edu',
+            fullName: 'Student One',
+            phone: null,
+            avatarUrl: null,
+            roles: [RoleCode.STUDENT],
+            lastLoginAt: null,
+          },
+        },
+      }),
+    );
+
+    renderWithQuery(<LoginForm />);
+    await user.type(screen.getByLabelText(/Institutional Email/i), '2026IT1001');
+    await user.type(screen.getByLabelText(/^Password/), 'Cms@74kM2pQx');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(useAuthStore.getState().status).toBe('authenticated');
+    });
     expect(replaceMock).toHaveBeenCalledWith('/dashboard');
   });
 

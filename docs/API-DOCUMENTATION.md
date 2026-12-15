@@ -23,7 +23,7 @@
 
 | Method & Path | Roles / Permissions | Scope / Request & Response Notes |
 | :--- | :--- | :--- |
-| `POST /auth/login` | Public (throttled `10/min`) | `{ email, password, institutionCode? }` -> issues `accessToken`, `expiresIn`, `user`, sets `jwt_refresh` HTTP-only cookie |
+| `POST /auth/login` | Public (throttled `10/min`) | `{ email, password, institutionCode? }` (`email` accepts institutional email OR student `enrollmentNumber`) -> issues `accessToken`, `expiresIn`, `user`, sets `jwt_refresh` HTTP-only cookie |
 | `POST /auth/refresh` | Public (cookie, `20/min`) | Rotates `jwt_refresh` cookie and returns `{ accessToken, expiresIn }` |
 | `POST /auth/logout` | Authenticated | Revokes current session and clears `jwt_refresh` cookie |
 | `GET /auth/me` | Authenticated | Current user profile & verified role codes |
@@ -99,7 +99,10 @@
 | `POST /students/bulk-import/preview` | `ADMIN` / `DEPARTMENT_COORDINATOR` (`STUDENTS_MANAGE`) | Multipart CSV/XLSX dry-run validation preview (max 5 MB). Coordinators are validated per-row strictly against their assigned `(department, branch, academicYear, section)` scope (`ScopeGuard` + row scope validation). |
 | `POST /students/bulk-import/commit` | `ADMIN` / `DEPARTMENT_COORDINATOR` (`STUDENTS_MANAGE`) | Atomic all-or-nothing import (`0` errors & valid Coordinator class scope required) |
 | `GET /students` | `ADMIN` / `DEPARTMENT_COORDINATOR` (`STUDENTS_READ`) | `ScopeGuard` filtered list (`StudentQueryDto`: search, department/branch/year/section/`semesterId`/status filters). Coordinators see strictly assigned section students. |
-| `GET /students/:id` | Student owner, scoped Coordinator, or `ADMIN` (`STUDENTS_READ`) | `ScopeGuard` (`studentId: 'id'`) profile & enrollment history |
+| `GET /students/credentials` | `ADMIN` / scoped Coordinator (`STUDENTS_MANAGE`) | `ScopeGuard` (`StudentCredentialsQueryDto`: `semesterId?`, `credentialStatus?`, pagination/search) -> returns `{ data: { items[], summary }, meta }` with AES-256-GCM decrypted onboarding passwords for active unactivated accounts |
+| `POST /students/credentials/issue-bulk` | `ADMIN` / scoped Coordinator (`STUDENTS_MANAGE`) | `ScopeGuard` (`IssueStudentCredentialsDto`: `semesterId?`, `onlyMissing?`, `regenerateAll?`, `studentIds?`) -> assigns enrollment username + Argon2id hash + AES-256-GCM encrypted vault password in one batch |
+| `POST /students/credentials/send-emails` | `ADMIN` / scoped Coordinator (`STUDENTS_MANAGE`) | `ScopeGuard` (`SendStudentCredentialsEmailDto`: `semesterId?`, `onlyUnsent?`, `studentIds?`) -> sends HTML + plain-text portal onboarding instructions (username = `enrollmentNumber`, temp password, portal URL) to scoped students via `MailService` |
+| `GET /students/:id` | Student owner, scoped Coordinator, or `ADMIN` (`STUDENTS_READ`) | `ScopeGuard` (`studentId: 'id'`) profile, enrollment history, and (strictly for `ADMIN` / scoped Coordinator) `issuedPassword` vault status |
 | `POST /students` | `ADMIN` / `DEPARTMENT_COORDINATOR` (`STUDENTS_MANAGE`) | Creates student user (email + password), profile, and semester-targeted enrollment; Coordinators blocked (`403`) outside assigned class scope |
 | `PATCH /students/:id` | `ADMIN` / scoped Coordinator (`STUDENTS_MANAGE`) | Updates student profile details within authorized scope |
 | `POST /students/:id/enrollments` | `ADMIN` / scoped Coordinator (`STUDENTS_MANAGE`) | Promotes/enrolls student across semesters/years while preserving prior enrollment history |

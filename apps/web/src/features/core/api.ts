@@ -91,9 +91,18 @@ export interface SectionItem {
   academicYear: { id: string; label: string };
 }
 
+export type StudentCredentialStatus = 'PENDING' | 'GENERATED' | 'EMAILED' | 'ACTIVATED';
+
 export interface StudentRecord {
   id: string;
   enrollmentNumber: string;
+  loginUsername?: string;
+  hasIssuedPassword?: boolean;
+  credentialStatus?: StudentCredentialStatus;
+  issuedPassword?: string | null;
+  credentialsIssuedAt?: string | null;
+  credentialsSentAt?: string | null;
+  credentialsActivatedAt?: string | null;
   rollNumber: string | null;
   admissionYear: number;
   status: StudentStatus;
@@ -615,6 +624,81 @@ export const studentsApi = {
     const res = await apiFetch<BulkImportCommitResult>('/students/bulk-import/commit', {
       method: 'POST',
       body: formData,
+    });
+    return res.data;
+  },
+
+  async listCredentials(params: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    semesterId?: string;
+    credentialStatus?: 'ALL' | StudentCredentialStatus;
+    sortOrder?: 'asc' | 'desc';
+  }) {
+    const res = await apiFetch<{
+      items: StudentRecord[];
+      summary: {
+        totalInScope: number;
+        pendingCount: number;
+        readyToEmailCount: number;
+        emailedCount: number;
+        activatedCount: number;
+      };
+    }>('/students/credentials' + toQueryString(params));
+    return {
+      items: Array.isArray(res.data?.items) ? res.data.items : [],
+      summary: res.data?.summary ?? {
+        totalInScope: 0,
+        pendingCount: 0,
+        readyToEmailCount: 0,
+        emailedCount: 0,
+        activatedCount: 0,
+      },
+      meta: res.meta ?? buildMeta(0),
+    };
+  },
+
+  async issueCredentials(payload: {
+    semesterId?: string;
+    onlyMissing?: boolean;
+    regenerateAll?: boolean;
+    studentIds?: string[];
+  }) {
+    const res = await apiFetch<{
+      totalInScope: number;
+      issuedCount: number;
+      skippedAlreadyIssuedCount: number;
+      items: Array<{
+        studentId: string;
+        enrollmentNumber: string;
+        loginUsername: string;
+        fullName: string;
+        email: string;
+        issuedPassword: string;
+        credentialsIssuedAt: string;
+      }>;
+    }>('/students/credentials/issue-bulk', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async sendCredentialEmails(payload: {
+    semesterId?: string;
+    onlyUnsent?: boolean;
+    studentIds?: string[];
+  }) {
+    const res = await apiFetch<{
+      totalTargeted: number;
+      sentCount: number;
+      skippedNoCredentialsCount: number;
+      failedCount: number;
+      failures: Array<{ enrollmentNumber: string; email: string; reason: string }>;
+    }>('/students/credentials/send-emails', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
     return res.data;
   },

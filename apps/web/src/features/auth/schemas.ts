@@ -5,7 +5,18 @@ export const STRONG_PASSWORD_MESSAGE =
   'Password must include uppercase, lowercase, number, and special character';
 
 export const loginSchema = z.object({
-  email: z.string().trim().email('Enter a valid institutional email address').max(255),
+  email: z
+    .string()
+    .trim()
+    .min(3, 'Enter a valid institutional email or enrollment number')
+    .max(255)
+    .refine(
+      (val) =>
+        val.includes('@')
+          ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)
+          : /^[A-Za-z0-9._-]{3,64}$/.test(val),
+      'Enter a valid institutional email or enrollment number',
+    ),
   password: z.string().min(1, 'Password is required').max(128),
   institutionCode: z
     .string()

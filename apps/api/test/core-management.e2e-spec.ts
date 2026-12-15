@@ -63,6 +63,10 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     rollNumber: string | null;
     admissionYear: number;
     status: StudentStatus;
+    issuedPasswordEnc?: string | null;
+    credentialsIssuedAt?: Date | null;
+    credentialsSentAt?: Date | null;
+    credentialsActivatedAt?: Date | null;
     deletedAt: Date | null;
     createdAt: Date;
   }
@@ -247,6 +251,9 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     $connect: jest.fn(),
     $disconnect: jest.fn(),
     $transaction: jest.fn(),
+    institution: {
+      findUnique: jest.fn().mockResolvedValue({ id: instId, name: 'Test College' }),
+    },
     userSession: {
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => {
         const userId = where.id.replace('sess-', '');
@@ -545,26 +552,99 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
       }),
     },
     studentProfile: {
-      findMany: jest.fn(async ({ where }: { where: { enrollments?: { some: Record<string, unknown> } } }) => {
+      findMany: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
         const matched = students.filter((s) => {
           if (s.deletedAt !== null) return false;
-          if (where.enrollments?.some) {
+          const idFilter = where.id as { in?: string[] } | undefined;
+          if (idFilter?.in && !idFilter.in.includes(s.id)) return false;
+          if (where.issuedPasswordEnc === null && s.issuedPasswordEnc) return false;
+          if (
+            where.issuedPasswordEnc &&
+            typeof where.issuedPasswordEnc === 'object' &&
+            'not' in where.issuedPasswordEnc &&
+            !s.issuedPasswordEnc
+          ) {
+            return false;
+          }
+          if (where.credentialsSentAt === null && s.credentialsSentAt) return false;
+          if (
+            where.credentialsSentAt &&
+            typeof where.credentialsSentAt === 'object' &&
+            'not' in where.credentialsSentAt &&
+            !s.credentialsSentAt
+          ) {
+            return false;
+          }
+          if (where.credentialsActivatedAt === null && s.credentialsActivatedAt) return false;
+          if (
+            where.credentialsActivatedAt &&
+            typeof where.credentialsActivatedAt === 'object' &&
+            'not' in where.credentialsActivatedAt &&
+            !s.credentialsActivatedAt
+          ) {
+            return false;
+          }
+          const enrFilter = where.enrollments as { some?: Record<string, unknown> } | undefined;
+          if (enrFilter?.some) {
             const stuEnr = enrollments.filter((e) => e.studentId === s.id);
-            return stuEnr.some((e) => enrollmentMatchesFilter(e, where.enrollments!.some));
+            return stuEnr.some((e) => enrollmentMatchesFilter(e, enrFilter.some!));
           }
           return true;
         });
         return matched.map(hydrateStudent);
       }),
-      count: jest.fn(async ({ where }: { where: { enrollments?: { some: Record<string, unknown> } } }) => {
+      count: jest.fn(async ({ where }: { where: Record<string, unknown> }) => {
         return students.filter((s) => {
           if (s.deletedAt !== null) return false;
-          if (where.enrollments?.some) {
+          if (where.issuedPasswordEnc === null && s.issuedPasswordEnc) return false;
+          if (
+            where.issuedPasswordEnc &&
+            typeof where.issuedPasswordEnc === 'object' &&
+            'not' in where.issuedPasswordEnc &&
+            !s.issuedPasswordEnc
+          ) {
+            return false;
+          }
+          if (where.credentialsSentAt === null && s.credentialsSentAt) return false;
+          if (
+            where.credentialsSentAt &&
+            typeof where.credentialsSentAt === 'object' &&
+            'not' in where.credentialsSentAt &&
+            !s.credentialsSentAt
+          ) {
+            return false;
+          }
+          if (where.credentialsActivatedAt === null && s.credentialsActivatedAt) return false;
+          if (
+            where.credentialsActivatedAt &&
+            typeof where.credentialsActivatedAt === 'object' &&
+            'not' in where.credentialsActivatedAt &&
+            !s.credentialsActivatedAt
+          ) {
+            return false;
+          }
+          const enrFilter = where.enrollments as { some?: Record<string, unknown> } | undefined;
+          if (enrFilter?.some) {
             const stuEnr = enrollments.filter((e) => e.studentId === s.id);
-            return stuEnr.some((e) => enrollmentMatchesFilter(e, where.enrollments!.some));
+            return stuEnr.some((e) => enrollmentMatchesFilter(e, enrFilter.some!));
           }
           return true;
         }).length;
+      }),
+      update: jest.fn(async ({ where, data }: { where: { id: string }; data: Partial<StudentProfileRow> }) => {
+        const found = students.find((s) => s.id === where.id);
+        if (found) Object.assign(found, data);
+        return found;
+      }),
+      updateMany: jest.fn(async ({ where, data }: { where: { id?: { in?: string[] } }; data: Partial<StudentProfileRow> }) => {
+        let count = 0;
+        for (const s of students) {
+          if (!where.id?.in || where.id.in.includes(s.id)) {
+            Object.assign(s, data);
+            count += 1;
+          }
+        }
+        return { count };
       }),
       findFirst: jest.fn(
         async ({ where }: { where: { id?: string; userId?: string; enrollmentNumber?: string } }) => {
@@ -1030,5 +1110,59 @@ describe('Core Management (Users, Academic, Coordinators, Students, Bulk Import)
     expect(secDel.body.data.id).toBe(secCsUnusedId);
     expect(auditLogs.some((l) => l.action === 'SECTION_ARCHIVED' && l.entityId === secCsUnusedId)).toBe(true);
     expect(sections.find((s) => s.id === secCsUnusedId)?.deletedAt).not.toBeNull();
+  });
+
+  it('issues scoped student username/passwords, exposes them safely in View Details, blocks cross-section access, and sends onboarding emails in one click', async () => {
+    const coordToken = await tokenFor(coordCsAUserId);
+    const stuAToken = await tokenFor(stuAUserId);
+
+    // 1. Coordinator issues credentials -> scoped strictly to Section A (Student A only, not Section B)
+    const issueRes = await request(app.getHttpServer())
+      .post('/api/v1/students/credentials/issue-bulk')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .send({ onlyMissing: true })
+      .expect(201);
+    expect(issueRes.body.data.issuedCount).toBe(1);
+    expect(issueRes.body.data.items[0].enrollmentNumber).toBe('2026CSE001');
+    const issuedPassword = issueRes.body.data.items[0].issuedPassword as string;
+    expect(issuedPassword.length).toBeGreaterThanOrEqual(8);
+
+    // 2. GET /students/credentials returns decrypted password & summary only for Section A
+    const listRes = await request(app.getHttpServer())
+      .get('/api/v1/students/credentials')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(200);
+    expect(listRes.body.data.items).toHaveLength(1);
+    expect(listRes.body.data.items[0].issuedPassword).toBe(issuedPassword);
+
+    // 3. View Details (GET /students/:id) shows issuedPassword to Coordinator, hides from Student
+    const coordDetail = await request(app.getHttpServer())
+      .get(`/api/v1/students/${stuAProfileId}`)
+      .set('Authorization', `Bearer ${coordToken}`)
+      .expect(200);
+    expect(coordDetail.body.data.issuedPassword).toBe(issuedPassword);
+
+    const stuDetail = await request(app.getHttpServer())
+      .get(`/api/v1/students/${stuAProfileId}`)
+      .set('Authorization', `Bearer ${stuAToken}`)
+      .expect(200);
+    expect(stuDetail.body.data.issuedPassword).toBeUndefined();
+
+    // 4. Cross-section IDOR blocked (403) when targeting Student B
+    await request(app.getHttpServer())
+      .post('/api/v1/students/credentials/issue-bulk')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .send({ studentIds: [stuBProfileId] })
+      .expect(403);
+
+    // 5. One-click email dispatch sends onboarding instructions cleanly
+    const emailRes = await request(app.getHttpServer())
+      .post('/api/v1/students/credentials/send-emails')
+      .set('Authorization', `Bearer ${coordToken}`)
+      .send({})
+      .expect(201);
+    expect(emailRes.body.data.sentCount).toBe(1);
+    expect(emailRes.body.data.failedCount).toBe(0);
+    expect(auditLogs.some((l) => l.action === 'STUDENT_CREDENTIALS_EMAILED')).toBe(true);
   });
 });

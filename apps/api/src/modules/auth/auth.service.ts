@@ -60,15 +60,18 @@ export class AuthService {
   }
 
   async login(dto: LoginDto, meta: RequestClientMeta): Promise<LoginResult> {
-    const normalizedEmail = dto.email.trim().toLowerCase();
-    const user = await this.findUserByEmailForAuth(normalizedEmail, dto.institutionCode);
+    const rawIdentifier = dto.email.trim();
+    const normalizedIdentifier = rawIdentifier.includes('@')
+      ? rawIdentifier.toLowerCase()
+      : rawIdentifier.toUpperCase();
+    const user = await this.findUserByLoginIdentifier(rawIdentifier, dto.institutionCode);
 
     if (!user) {
       await verifyDummyPassword(dto.password);
       await this.prisma.loginHistory.create({
         data: {
           userId: null,
-          emailAttempt: normalizedEmail,
+          emailAttempt: normalizedIdentifier,
           success: false,
           failureReason: 'USER_NOT_FOUND',
           ipAddress: meta.ipAddress ?? null,
@@ -77,6 +80,8 @@ export class AuthService {
       });
       throw new UnauthorizedException('Invalid email or password');
     }
+
+    const normalizedEmail = user.email;
 
     const passwordValid = await verifyPassword(user.passwordHash, dto.password);
     if (!passwordValid) {
@@ -601,6 +606,11 @@ export class AuthService {
         data: { passwordHash: newPasswordHash },
       });
 
+      await tx.studentProfile?.updateMany?.({
+        where: { userId: resetRecord.userId, deletedAt: null },
+        data: { issuedPasswordEnc: null, credentialsActivatedAt: now },
+      });
+
       await tx.userSession.updateMany({
         where: { userId: resetRecord.userId, revokedAt: null },
         data: { revokedAt: now },
@@ -660,6 +670,11 @@ export class AuthService {
         data: { passwordHash: newPasswordHash },
       });
 
+      await tx.studentProfile?.updateMany?.({
+        where: { userId: dbUser.id, deletedAt: null },
+        data: { issuedPasswordEnc: null, credentialsActivatedAt: now },
+      });
+
       await tx.userSession.updateMany({
         where: {
           userId: dbUser.id,
@@ -685,6 +700,48 @@ export class AuthService {
     });
 
     return { message: 'Password updated successfully' };
+  }
+
+  private async findUserByLoginIdentifier(identifier: string, institutionCode?: string) {
+    const trimmed = identifier.trim();
+    if (!trimmed) {
+      return null;
+    }
+
+    if (trimmed.includes('@')) {
+      return this.findUserByEmailForAuth(trimmed.toLowerCase(), institutionCode);
+    }
+
+    const matches = await this.prisma.user.findMany({
+      where: {
+        deletedAt: null,
+        studentProfile: {
+          is: {
+            enrollmentNumber: { equals: trimmed, mode: 'insensitive' },
+            deletedAt: null,
+          },
+        },
+        ...(institutionCode
+          ? {
+              institution: {
+                code: institutionCode.trim(),
+                deletedAt: null,
+              },
+            }
+          : {}),
+      },
+      include: {
+        institution: true,
+        userRoles: { include: { role: true } },
+      },
+      take: 2,
+    });
+
+    if (matches.length !== 1) {
+      return null;
+    }
+
+    return matches[0] ?? null;
   }
 
   private async findUserByEmailForAuth(email: string, institutionCode?: string) {

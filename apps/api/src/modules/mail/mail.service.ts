@@ -1,6 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { buildPasswordResetEmail, buildWorkflowNotificationEmail } from './mail-templates';
+import {
+  buildPasswordResetEmail,
+  buildStudentOnboardingCredentialsEmail,
+  buildWorkflowNotificationEmail,
+} from './mail-templates';
 import {
   type DevOutboxEntry,
   MAIL_TRANSPORT_ADAPTER,
@@ -8,6 +12,7 @@ import {
   type PasswordResetEmailPayload,
   type SendMailInput,
   type SendMailResult,
+  type StudentOnboardingCredentialsEmailPayload,
   type WorkflowNotificationEmailPayload,
 } from './mail.types';
 
@@ -52,6 +57,19 @@ export class MailService {
       subject: rendered.subject,
       text: rendered.text,
       html: rendered.html,
+    });
+  }
+
+  async sendStudentOnboardingCredentialsEmail(
+    payload: StudentOnboardingCredentialsEmailPayload,
+  ): Promise<SendMailResult> {
+    const rendered = buildStudentOnboardingCredentialsEmail(payload, this.webBaseUrl);
+    return this.sendMail({
+      to: payload.to,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+      containsSensitiveToken: true,
     });
   }
 

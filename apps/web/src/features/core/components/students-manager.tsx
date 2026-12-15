@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { RoleCode, StudentStatus } from '@cms/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Upload } from 'lucide-react';
+import { KeyRound, Plus, Upload } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/common/form-field';
 import { PageHeader } from '@/components/common/page-header';
@@ -275,6 +275,12 @@ export function StudentsManager() {
         actions={
           canManage ? (
             <>
+              <Button variant="outline" size="sm" asChild>
+                <Link href="/students/credentials">
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                  Credentials &amp; Email
+                </Link>
+              </Button>
               <Button variant="outline" size="sm" asChild>
                 <Link href="/students/bulk-import">
                   <Upload className="h-4 w-4" aria-hidden="true" />

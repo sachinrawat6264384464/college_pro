@@ -169,12 +169,17 @@ export function LoginForm({
         </div>
       ) : null}
 
-      <FormField id="email" label="Institutional Email" required error={errors.email?.message}>
+      <FormField
+        id="email"
+        label="Institutional Email or Enrollment #"
+        required
+        error={errors.email?.message}
+      >
         <Input
           id="email"
-          type="email"
+          type="text"
           autoComplete="username"
-          placeholder="name@college.edu"
+          placeholder="name@college.edu or 2026IT1001"
           aria-invalid={Boolean(errors.email)}
           {...register('email')}
         />

@@ -6,8 +6,9 @@ const STRONG_PASSWORD_MESSAGE =
   'Password must include uppercase, lowercase, number, and special character';
 
 export class LoginDto {
-  @ApiProperty({ example: 'student@college.edu' })
-  @IsEmail()
+  @ApiProperty({ example: 'student@college.edu or 2026IT1001' })
+  @IsString()
+  @MinLength(3)
   @MaxLength(255)
   email!: string;
 

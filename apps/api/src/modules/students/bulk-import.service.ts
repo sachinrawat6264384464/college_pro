@@ -17,6 +17,10 @@ import {
 import { MailService } from '../mail/mail.service';
 import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { parseBulkStudentFile } from './bulk-import.parser';
+import {
+  encryptIssuedPassword,
+  generateReadableTempPassword,
+} from './credential-crypto.util';
 import type { BulkImportCommitOptionsDto } from './dto/students.dto';
 
 export interface BulkImportRowError {
@@ -315,19 +319,23 @@ export class BulkImportService {
     }
 
     // Hash credentials outside the DB transaction so Argon2id CPU work never holds Postgres locks
+    const issuedAt = new Date();
     const sharedHash = options.defaultPassword
       ? await hashPassword(options.defaultPassword)
       : null;
 
     const preparedRows = await Promise.all(
       preview.validRows.map(async (row) => {
-        const passwordHash = sharedHash ?? (await hashPassword(generateOpaqueToken(18)));
+        const plainPassword = options.defaultPassword ?? generateReadableTempPassword();
+        const passwordHash = sharedHash ?? (await hashPassword(plainPassword));
+        const issuedPasswordEnc = encryptIssuedPassword(plainPassword);
         const rawResetToken = options.sendPasswordResetEmails ? generateOpaqueToken(32) : null;
         return {
           userId: randomUUID(),
           profileId: randomUUID(),
           row,
           passwordHash,
+          issuedPasswordEnc,
           rawResetToken,
           resetTokenHash: rawResetToken ? sha256Hex(rawResetToken) : null,
         };
@@ -369,6 +377,8 @@ export class BulkImportService {
             guardianName: item.row.guardianName,
             guardianPhone: item.row.guardianPhone,
             status: StudentStatus.ACTIVE,
+            issuedPasswordEnc: item.issuedPasswordEnc,
+            credentialsIssuedAt: issuedAt,
           })),
         });
 

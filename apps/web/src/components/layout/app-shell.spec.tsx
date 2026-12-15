@@ -27,6 +27,7 @@ describe('AppShell & Role Navigation', () => {
     expect(coordLabels).not.toContain('Audit & Security');
     expect(coordLabels).toContain('Academic Structure');
     expect(coordLabels).toContain('Students');
+    expect(coordLabels).toContain('Student Credentials');
     expect(coordLabels).toContain('Submissions');
     expect(coordLabels).toContain('Review Queue');
     expect(coordLabels).toContain('Reports & Exports');

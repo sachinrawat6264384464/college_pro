@@ -2,6 +2,8 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { EnrollmentStatus, StudentStatus } from '@cms/shared';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEmail,
@@ -81,14 +83,19 @@ export class CreateStudentDto {
   @MaxLength(32)
   phone?: string;
 
-  @ApiProperty({ minLength: 8, maxLength: 128 })
+  @ApiPropertyOptional({
+    minLength: 8,
+    maxLength: 128,
+    description: 'Optional initial password; auto-generated if omitted',
+  })
+  @IsOptional()
   @IsString()
   @MinLength(8)
   @MaxLength(128)
   @Matches(STRONG_PASSWORD_REGEX, {
     message: 'Password must include uppercase, lowercase, number, and special character',
   })
-  password!: string;
+  password?: string;
 
   @ApiProperty({ example: '2026CSE001' })
   @IsString()
@@ -259,6 +266,70 @@ export class UpdateStudentStatusDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+}
+
+export class StudentCredentialsQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  semesterId?: string;
+
+  @ApiPropertyOptional({ enum: ['ALL', 'PENDING', 'GENERATED', 'EMAILED', 'ACTIVATED'] })
+  @IsOptional()
+  @IsString()
+  credentialStatus?: 'ALL' | 'PENDING' | 'GENERATED' | 'EMAILED' | 'ACTIVATED';
+}
+
+export class IssueStudentCredentialsDto {
+  @ApiPropertyOptional({ description: 'Optional semester filter within coordinator scope' })
+  @IsOptional()
+  @IsUUID()
+  semesterId?: string;
+
+  @ApiPropertyOptional({
+    default: true,
+    description: 'When true, generates credentials only for students without an active issued password',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onlyMissing?: boolean = true;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'When true, regenerates passwords for all targeted students (use with caution)',
+  })
+  @IsOptional()
+  @IsBoolean()
+  regenerateAll?: boolean = false;
+
+  @ApiPropertyOptional({ type: [String], description: 'Optional specific student profile IDs' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  studentIds?: string[];
+}
+
+export class SendStudentCredentialsEmailDto {
+  @ApiPropertyOptional({ description: 'Optional semester filter within coordinator scope' })
+  @IsOptional()
+  @IsUUID()
+  semesterId?: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'When true, skips students who already received a credential email',
+  })
+  @IsOptional()
+  @IsBoolean()
+  onlyUnsent?: boolean = false;
+
+  @ApiPropertyOptional({ type: [String], description: 'Optional specific student profile IDs' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  studentIds?: string[];
 }
 
 export class BulkImportCommitOptionsDto {

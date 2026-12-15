@@ -20,6 +20,17 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+if (process.env.DATABASE_URL) {
+  const dbUrl = new URL(process.env.DATABASE_URL);
+  if (!dbUrl.searchParams.has('connect_timeout')) {
+    dbUrl.searchParams.set('connect_timeout', '30');
+  }
+  if (!dbUrl.searchParams.has('pool_timeout')) {
+    dbUrl.searchParams.set('pool_timeout', '30');
+  }
+  process.env.DATABASE_URL = dbUrl.toString();
+}
+
 process.env.NODE_ENV = 'test';
 process.env.NOTIFICATION_SCHEDULERS_ENABLED = 'false';
 process.env.SKIP_DB_CONNECT = 'false';

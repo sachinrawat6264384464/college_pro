@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AcademicManager } from '@/features/core/components/academic-manager';
 import { BulkImportView } from '@/features/core/components/bulk-import-view';
+import { StudentCredentialsManager } from '@/features/core/components/student-credentials-manager';
 import { StudentDetailView } from '@/features/core/components/student-detail-view';
 import { StudentSelfProfileSection } from '@/features/core/components/student-self-profile';
 import { UsersManager } from '@/features/core/components/users-manager';
@@ -304,5 +305,133 @@ describe('Core Management Screens & Workflows', () => {
     await user.type(avatarInput, 'not-a-url');
     await user.click(screen.getByRole('button', { name: 'Save Contact Info' }));
     expect(await screen.findByText('Enter a valid http(s) URL')).toBeInTheDocument();
+  });
+
+  it('supports Coordinator one-click credential issuance, password reveal, and one-click email dispatch', async () => {
+    const user = userEvent.setup();
+    let issued = false;
+    let emailed = false;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/students/credentials/issue-bulk') && init?.method === 'POST') {
+        issued = true;
+        return jsonResponse({
+          totalInScope: 1,
+          issuedCount: 1,
+          skippedAlreadyIssuedCount: 0,
+          items: [
+            {
+              studentId: 'stu-1',
+              enrollmentNumber: '2026IT1001',
+              loginUsername: '2026IT1001',
+              fullName: 'Aarav Sharma',
+              email: 'aarav@college.edu',
+              issuedPassword: 'Cms@84kM2pQx',
+              credentialsIssuedAt: new Date().toISOString(),
+            },
+          ],
+        });
+      }
+      if (url.includes('/students/credentials/send-emails') && init?.method === 'POST') {
+        emailed = true;
+        return jsonResponse({
+          totalTargeted: 1,
+          sentCount: 1,
+          skippedNoCredentialsCount: 0,
+          failedCount: 0,
+          failures: [],
+        });
+      }
+      if (url.includes('/students/credentials')) {
+        return jsonResponse(
+          {
+            items: [
+              {
+                id: 'stu-1',
+                enrollmentNumber: '2026IT1001',
+                loginUsername: '2026IT1001',
+                hasIssuedPassword: issued,
+                credentialStatus: emailed ? 'EMAILED' : issued ? 'GENERATED' : 'PENDING',
+                issuedPassword: issued ? 'Cms@84kM2pQx' : null,
+                credentialsIssuedAt: issued ? new Date().toISOString() : null,
+                credentialsSentAt: emailed ? new Date().toISOString() : null,
+                credentialsActivatedAt: null,
+                rollNumber: '01',
+                admissionYear: 2026,
+                status: StudentStatus.ACTIVE,
+                user: {
+                  id: 'u-stu',
+                  email: 'aarav@college.edu',
+                  fullName: 'Aarav Sharma',
+                  phone: null,
+                  isActive: true,
+                },
+                enrollments: [
+                  {
+                    id: 'enr-1',
+                    status: EnrollmentStatus.ACTIVE,
+                    branch: {
+                      id: 'b-1',
+                      code: 'IT1',
+                      name: 'IT1',
+                      program: {
+                        id: 'p-1',
+                        code: 'BTECH',
+                        name: 'B.Tech',
+                        department: { id: 'd-1', code: 'IT', name: 'IT' },
+                      },
+                    },
+                    academicYear: { id: 'ay-1', label: '2nd Year' },
+                    section: { id: 's-1', name: 'A' },
+                    semester: { id: 'sem-3', number: 3, name: 'Semester 3' },
+                  },
+                ],
+              },
+            ],
+            summary: {
+              totalInScope: 1,
+              pendingCount: issued ? 0 : 1,
+              readyToEmailCount: issued && !emailed ? 1 : 0,
+              emailedCount: emailed ? 1 : 0,
+              activatedCount: 0,
+            },
+          },
+          { page: 1, limit: 10, total: 1, totalPages: 1 },
+        );
+      }
+      return jsonResponse([], { page: 1, limit: 50, total: 0, totalPages: 1 });
+    });
+
+    setActor(RoleCode.DEPARTMENT_COORDINATOR, 'coord-1');
+    renderWithQuery(<StudentCredentialsManager />);
+
+    expect(await screen.findByText('2026IT1001')).toBeInTheDocument();
+    await user.click(
+      screen.getByRole('button', { name: /Assign Username & Password \(1 Pending\)/i }),
+    );
+
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(([url]) => String(url).includes('/students/credentials/issue-bulk')),
+      ).toBe(true);
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Show password' }));
+    expect(screen.getByText('Cms@84kM2pQx')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Send to Student Email \(1\)/i }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Send login credentials to all ready students?',
+    );
+    await user.click(screen.getByRole('button', { name: 'Send Emails Now' }));
+
+    await waitFor(() => {
+      expect(
+        fetchSpy.mock.calls.some(([url]) =>
+          String(url).includes('/students/credentials/send-emails'),
+        ),
+      ).toBe(true);
+    });
   });
 });

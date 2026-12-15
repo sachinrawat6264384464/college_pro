@@ -630,6 +630,54 @@ describe('Neon PostgreSQL Live Integration (real DB + transactions)', () => {
       .set('Authorization', `Bearer ${stuToken}`)
       .expect(200);
     expect(meRes.body.data.enrollmentNumber).toBe(`ENR_${runSuffix}_001`);
+    expect(meRes.body.data.issuedPassword).toBeUndefined();
+
+    // Coordinator issues onboarding credentials -> Student logs in with Enrollment Number username -> 1-click email sent
+    const bulkEnrollment = `BULK_${runSuffix}_1`;
+    const bulkEmail = `bulk1.${runSuffix.toLowerCase()}@testcollege.edu`;
+    const bulkStudent = await prisma.studentProfile.findFirstOrThrow({
+      where: { institutionId, enrollmentNumber: bulkEnrollment },
+      select: { id: true },
+    });
+    const coordActor: AuthenticatedUser = {
+      userId: coordUserId,
+      institutionId,
+      email: coordEmail,
+      roles: [RoleCode.DEPARTMENT_COORDINATOR],
+    };
+    const coordScope = await scopeResolver.resolveForUser(coordActor);
+    const issuedBatch = await studentsService.issueCredentials(
+      coordActor,
+      coordScope,
+      { studentIds: [bulkStudent.id], regenerateAll: true },
+      {},
+    );
+    expect(issuedBatch.issuedCount).toBe(1);
+    const issuedPassword = issuedBatch.items[0]!.issuedPassword;
+
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({
+        email: bulkEnrollment,
+        password: issuedPassword,
+        institutionCode: `TEST_${runSuffix}`,
+      })
+      .expect(200);
+
+    mailService.clearDevOutbox();
+    const emailDispatch = await studentsService.sendCredentialEmails(
+      coordActor,
+      coordScope,
+      { studentIds: [bulkStudent.id] },
+      {},
+    );
+    expect(emailDispatch.sentCount).toBe(1);
+    expect(emailDispatch.failedCount).toBe(0);
+    expect(
+      mailService
+        .getDevOutbox()
+        .some((m) => m.to === bulkEmail && m.text.includes(bulkEnrollment)),
+    ).toBe(true);
 
     const updatedStatus = await studentsService.updateStatus(
       adminActor,

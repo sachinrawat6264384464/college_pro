@@ -46,6 +46,19 @@ export interface WorkflowNotificationEmailPayload {
   statusLabel?: string;
 }
 
+export interface StudentOnboardingCredentialsEmailPayload {
+  to: string;
+  studentName: string;
+  institutionName: string;
+  enrollmentNumber: string;
+  temporaryPassword: string;
+  departmentName?: string;
+  branchName?: string;
+  academicYearLabel?: string;
+  sectionName?: string;
+  semesterLabel?: string;
+}
+
 export const MAIL_TRANSPORT_ADAPTER = Symbol('MAIL_TRANSPORT_ADAPTER');
 
 export interface MailTransportAdapter {

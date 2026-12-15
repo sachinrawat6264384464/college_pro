@@ -112,6 +112,24 @@ describe('AuthService', () => {
       expect.objectContaining({ action: 'AUTH_LOGIN_SUCCESS', actorId: 'user-1' }),
       mockPrisma,
     );
+
+    const enrollmentResult = await service.login(
+      { email: ' 2026IT1001 ', password: 'CorrectPass@123' },
+      { ipAddress: '127.0.0.1', userAgent: 'Jest' },
+    );
+    expect(enrollmentResult.accessToken).toBeTruthy();
+    expect(mockPrisma.user.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          studentProfile: {
+            is: {
+              enrollmentNumber: { equals: '2026IT1001', mode: 'insensitive' },
+              deletedAt: null,
+            },
+          },
+        }),
+      }),
+    );
   });
 
   it('rejects wrong password and logs security event', async () => {

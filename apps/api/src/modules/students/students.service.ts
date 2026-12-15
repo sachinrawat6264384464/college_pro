@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { EnrollmentStatus, RoleCode, StudentStatus } from '@cms/shared';
@@ -17,9 +19,18 @@ import type { RequestClientMeta } from '../auth/auth.types';
 import { hashPassword } from '../auth/utils/auth-crypto.util';
 import type { ResolvedAccessScope } from '../authorization/authorization.types';
 import { ScopeResolverService } from '../authorization/scope-resolver.service';
+import { MailService } from '../mail/mail.service';
+import {
+  decryptIssuedPassword,
+  encryptIssuedPassword,
+  generateReadableTempPassword,
+} from './credential-crypto.util';
 import {
   CreateStudentDto,
+  IssueStudentCredentialsDto,
   PromoteStudentEnrollmentDto,
+  SendStudentCredentialsEmailDto,
+  StudentCredentialsQueryDto,
   StudentQueryDto,
   UpdateStudentAdminDto,
   UpdateStudentSelfContactDto,
@@ -82,6 +93,7 @@ export class StudentsService {
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly scopeResolver: ScopeResolverService,
+    @Optional() private readonly mailService?: MailService,
   ) {}
 
   async list(scope: ResolvedAccessScope, query: StudentQueryDto) {
@@ -151,10 +163,13 @@ export class StudentsService {
       this.prisma.studentProfile.count({ where }),
     ]);
 
-    return { items, meta: buildPaginationMeta(page, limit, total) };
+    return {
+      items: items.map((item) => this.sanitizeStudentRecord(item, false)),
+      meta: buildPaginationMeta(page, limit, total),
+    };
   }
 
-  async findById(institutionId: string, studentId: string) {
+  async findById(institutionId: string, studentId: string, includeCredentialSecrets = false) {
     const student = await this.prisma.studentProfile.findFirst({
       where: { id: studentId, institutionId, deletedAt: null },
       include: STUDENT_DETAIL_INCLUDE,
@@ -162,7 +177,7 @@ export class StudentsService {
     if (!student) {
       throw new NotFoundException('Student profile not found');
     }
-    return student;
+    return this.sanitizeStudentRecord(student, includeCredentialSecrets);
   }
 
   async getSelfProfile(actor: AuthenticatedUser) {
@@ -173,7 +188,7 @@ export class StudentsService {
     if (!student) {
       throw new NotFoundException('Student profile not found for current user');
     }
-    return student;
+    return this.sanitizeStudentRecord(student, false);
   }
 
   async updateSelfContact(
@@ -279,7 +294,10 @@ export class StudentsService {
       );
     }
 
-    const passwordHash = await hashPassword(dto.password);
+    const plainPassword = dto.password?.trim() || generateReadableTempPassword();
+    const passwordHash = await hashPassword(plainPassword);
+    const issuedPasswordEnc = encryptIssuedPassword(plainPassword);
+    const now = new Date();
 
     const profileId = await this.prisma.$transaction(async (tx) => {
       const createdUser = await tx.user.create({
@@ -308,6 +326,8 @@ export class StudentsService {
               guardianPhone: dto.guardianPhone?.trim() ?? null,
               address: dto.address?.trim() ?? null,
               status: StudentStatus.ACTIVE,
+              issuedPasswordEnc,
+              credentialsIssuedAt: now,
               enrollments: {
                 create: {
                   branchId: dto.branchId,
@@ -360,7 +380,409 @@ export class StudentsService {
       return createdProfileId;
     });
 
-    return this.findById(actor.institutionId, profileId);
+    return this.findById(actor.institutionId, profileId, true);
+  }
+
+  async listCredentials(scope: ResolvedAccessScope, query: StudentCredentialsQueryDto) {
+    const { skip, take, page, limit, sortOrder } = getPaginationParams(query);
+    const search = query.search?.trim();
+
+    const baseScopeWhere = this.buildScopedStudentWhere(scope, query.semesterId, search);
+    const statusFilterWhere: Prisma.StudentProfileWhereInput =
+      query.credentialStatus === 'PENDING'
+        ? { issuedPasswordEnc: null, credentialsActivatedAt: null }
+        : query.credentialStatus === 'GENERATED'
+          ? { issuedPasswordEnc: { not: null }, credentialsSentAt: null, credentialsActivatedAt: null }
+          : query.credentialStatus === 'EMAILED'
+            ? {
+                issuedPasswordEnc: { not: null },
+                credentialsSentAt: { not: null },
+                credentialsActivatedAt: null,
+              }
+            : query.credentialStatus === 'ACTIVATED'
+              ? { credentialsActivatedAt: { not: null } }
+              : {};
+
+    const where: Prisma.StudentProfileWhereInput = {
+      ...baseScopeWhere,
+      ...statusFilterWhere,
+    };
+
+    const [
+      items,
+      total,
+      totalInScope,
+      pendingCount,
+      readyToEmailCount,
+      emailedCount,
+      activatedCount,
+    ] = await Promise.all([
+      this.prisma.studentProfile.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { enrollmentNumber: sortOrder },
+        include: {
+          user: STUDENT_DETAIL_INCLUDE.user,
+          enrollments: {
+            ...STUDENT_DETAIL_INCLUDE.enrollments,
+            take: 1,
+          },
+        },
+      }),
+      this.prisma.studentProfile.count({ where }),
+      this.prisma.studentProfile.count({ where: baseScopeWhere }),
+      this.prisma.studentProfile.count({
+        where: { ...baseScopeWhere, issuedPasswordEnc: null, credentialsActivatedAt: null },
+      }),
+      this.prisma.studentProfile.count({
+        where: {
+          ...baseScopeWhere,
+          issuedPasswordEnc: { not: null },
+          credentialsSentAt: null,
+          credentialsActivatedAt: null,
+        },
+      }),
+      this.prisma.studentProfile.count({
+        where: {
+          ...baseScopeWhere,
+          issuedPasswordEnc: { not: null },
+          credentialsSentAt: { not: null },
+          credentialsActivatedAt: null,
+        },
+      }),
+      this.prisma.studentProfile.count({
+        where: { ...baseScopeWhere, credentialsActivatedAt: { not: null } },
+      }),
+    ]);
+
+    return {
+      items: items.map((item) => this.sanitizeStudentRecord(item, true)),
+      meta: buildPaginationMeta(page, limit, total),
+      summary: {
+        totalInScope,
+        pendingCount,
+        readyToEmailCount,
+        emailedCount,
+        activatedCount,
+      },
+    };
+  }
+
+  async issueCredentials(
+    actor: AuthenticatedUser,
+    scope: ResolvedAccessScope,
+    dto: IssueStudentCredentialsDto,
+    meta: RequestClientMeta,
+  ) {
+    const requestedIds = dto.studentIds?.length ? Array.from(new Set(dto.studentIds)) : undefined;
+    const baseScopeWhere = this.buildScopedStudentWhere(scope, dto.semesterId);
+
+    const studentsInScope = await this.prisma.studentProfile.findMany({
+      where: {
+        ...baseScopeWhere,
+        ...(requestedIds ? { id: { in: requestedIds } } : {}),
+      },
+      orderBy: { enrollmentNumber: 'asc' },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+      },
+    });
+
+    if (requestedIds && studentsInScope.length !== requestedIds.length) {
+      throw new ForbiddenException('One or more selected students are outside your assigned scope');
+    }
+
+    const forceRegenerate = Boolean(dto.regenerateAll) || Boolean(requestedIds?.length);
+    const shouldOnlyMissing = forceRegenerate ? false : dto.onlyMissing !== false;
+
+    const targetStudents = shouldOnlyMissing
+      ? studentsInScope.filter((s) => !s.issuedPasswordEnc && !s.credentialsActivatedAt)
+      : studentsInScope;
+
+    if (targetStudents.length === 0) {
+      return {
+        totalInScope: studentsInScope.length,
+        issuedCount: 0,
+        skippedAlreadyIssuedCount: studentsInScope.length,
+        items: [],
+      };
+    }
+
+    const issuedAt = new Date();
+    const prepared = await Promise.all(
+      targetStudents.map(async (student) => {
+        const plainPassword = generateReadableTempPassword();
+        const passwordHash = await hashPassword(plainPassword);
+        const issuedPasswordEnc = encryptIssuedPassword(plainPassword);
+        return {
+          student,
+          plainPassword,
+          passwordHash,
+          issuedPasswordEnc,
+        };
+      }),
+    );
+
+    await this.prisma.$transaction(async (tx) => {
+      for (const entry of prepared) {
+        await Promise.all([
+          tx.user.update({
+            where: { id: entry.student.userId },
+            data: { passwordHash: entry.passwordHash },
+          }),
+          tx.studentProfile.update({
+            where: { id: entry.student.id },
+            data: {
+              issuedPasswordEnc: entry.issuedPasswordEnc,
+              credentialsIssuedAt: issuedAt,
+              credentialsActivatedAt: null,
+            },
+          }),
+          tx.userSession.updateMany({
+            where: { userId: entry.student.userId, revokedAt: null },
+            data: { revokedAt: issuedAt },
+          }),
+        ]);
+      }
+
+      await this.auditService.record(
+        {
+          institutionId: actor.institutionId,
+          actorId: actor.userId,
+          action: 'STUDENT_CREDENTIALS_ISSUED_BULK',
+          entityType: 'StudentProfile',
+          entityId: prepared[0]!.student.id,
+          afterState: {
+            issuedCount: prepared.length,
+            semesterId: dto.semesterId ?? null,
+            regenerateAll: forceRegenerate,
+            enrollmentNumbers: prepared.slice(0, 50).map((p) => p.student.enrollmentNumber),
+          },
+          ...meta,
+        },
+        tx,
+      );
+    });
+
+    return {
+      totalInScope: studentsInScope.length,
+      issuedCount: prepared.length,
+      skippedAlreadyIssuedCount: studentsInScope.length - prepared.length,
+      items: prepared.map((entry) => ({
+        studentId: entry.student.id,
+        enrollmentNumber: entry.student.enrollmentNumber,
+        loginUsername: entry.student.enrollmentNumber,
+        fullName: entry.student.user.fullName,
+        email: entry.student.user.email,
+        issuedPassword: entry.plainPassword,
+        credentialsIssuedAt: issuedAt,
+      })),
+    };
+  }
+
+  async sendCredentialEmails(
+    actor: AuthenticatedUser,
+    scope: ResolvedAccessScope,
+    dto: SendStudentCredentialsEmailDto,
+    meta: RequestClientMeta,
+  ) {
+    if (!this.mailService) {
+      throw new BadRequestException('Email service is unavailable');
+    }
+
+    const requestedIds = dto.studentIds?.length ? Array.from(new Set(dto.studentIds)) : undefined;
+    const baseScopeWhere = this.buildScopedStudentWhere(scope, dto.semesterId);
+
+    const [institution, studentsInScope] = await Promise.all([
+      this.prisma.institution.findUnique({
+        where: { id: actor.institutionId },
+        select: { name: true },
+      }),
+      this.prisma.studentProfile.findMany({
+        where: {
+          ...baseScopeWhere,
+          ...(requestedIds ? { id: { in: requestedIds } } : {}),
+        },
+        orderBy: { enrollmentNumber: 'asc' },
+        include: {
+          user: { select: { id: true, email: true, fullName: true, isActive: true } },
+          enrollments: {
+            ...STUDENT_DETAIL_INCLUDE.enrollments,
+            take: 1,
+          },
+        },
+      }),
+    ]);
+
+    if (requestedIds && studentsInScope.length !== requestedIds.length) {
+      throw new ForbiddenException('One or more selected students are outside your assigned scope');
+    }
+
+    const institutionName = institution?.name ?? 'CampusCore College';
+    let skippedNoCredentialsCount = 0;
+
+    const sendCandidates = studentsInScope.filter((student) => {
+      if (!student.user.isActive) return false;
+      const plain = decryptIssuedPassword(student.issuedPasswordEnc);
+      if (!plain) {
+        skippedNoCredentialsCount += 1;
+        return false;
+      }
+      if (dto.onlyUnsent && student.credentialsSentAt) {
+        return false;
+      }
+      return true;
+    });
+
+    const sentIds: string[] = [];
+    const failures: Array<{ enrollmentNumber: string; email: string; reason: string }> = [];
+    const batchSize = 5;
+
+    for (let i = 0; i < sendCandidates.length; i += batchSize) {
+      const batch = sendCandidates.slice(i, i + batchSize);
+      const results = await Promise.all(
+        batch.map(async (student) => {
+          const temporaryPassword = decryptIssuedPassword(student.issuedPasswordEnc);
+          if (!temporaryPassword) {
+            return { ok: false as const, student, reason: 'No active issued password' };
+          }
+          const activeEnr = student.enrollments[0];
+          const res = await this.mailService!.sendStudentOnboardingCredentialsEmail({
+            to: student.user.email,
+            studentName: student.user.fullName,
+            institutionName,
+            enrollmentNumber: student.enrollmentNumber,
+            temporaryPassword,
+            departmentName: activeEnr?.branch.program.department.name,
+            branchName: activeEnr?.branch.code,
+            academicYearLabel: activeEnr?.academicYear.label,
+            sectionName: activeEnr?.section.name,
+            semesterLabel: activeEnr?.semester
+              ? `Sem ${activeEnr.semester.number} (${activeEnr.semester.name})`
+              : undefined,
+          });
+          if (!res.delivered) {
+            return {
+              ok: false as const,
+              student,
+              reason: res.errorMessage || 'Email transport failed',
+            };
+          }
+          return { ok: true as const, student };
+        }),
+      );
+
+      for (const item of results) {
+        if (item.ok) {
+          sentIds.push(item.student.id);
+        } else {
+          failures.push({
+            enrollmentNumber: item.student.enrollmentNumber,
+            email: item.student.user.email,
+            reason: item.reason,
+          });
+        }
+      }
+    }
+
+    const sentAt = new Date();
+    if (sentIds.length > 0) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.studentProfile.updateMany({
+          where: { id: { in: sentIds }, institutionId: actor.institutionId },
+          data: { credentialsSentAt: sentAt },
+        });
+        await this.auditService.record(
+          {
+            institutionId: actor.institutionId,
+            actorId: actor.userId,
+            action: 'STUDENT_CREDENTIALS_EMAILED',
+            entityType: 'StudentProfile',
+            entityId: sentIds[0]!,
+            afterState: {
+              sentCount: sentIds.length,
+              failedCount: failures.length,
+              semesterId: dto.semesterId ?? null,
+            },
+            ...meta,
+          },
+          tx,
+        );
+      });
+    }
+
+    return {
+      totalTargeted: sendCandidates.length,
+      sentCount: sentIds.length,
+      skippedNoCredentialsCount,
+      failedCount: failures.length,
+      failures,
+    };
+  }
+
+  private buildScopedStudentWhere(
+    scope: ResolvedAccessScope,
+    semesterId?: string,
+    search?: string,
+  ): Prisma.StudentProfileWhereInput {
+    const enrollmentScope = this.scopeResolver.buildEnrollmentWhereFilter(scope);
+    const hasFilter = Boolean(!scope.isGlobalRead || semesterId);
+    return {
+      institutionId: scope.institutionId,
+      deletedAt: null,
+      status: StudentStatus.ACTIVE,
+      ...(search
+        ? {
+            OR: [
+              { enrollmentNumber: { contains: search, mode: 'insensitive' } },
+              { rollNumber: { contains: search, mode: 'insensitive' } },
+              { user: { fullName: { contains: search, mode: 'insensitive' } } },
+              { user: { email: { contains: search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+      ...(hasFilter
+        ? {
+            enrollments: {
+              some: {
+                AND: [enrollmentScope, ...(semesterId ? [{ semesterId }] : [])],
+              },
+            },
+          }
+        : {}),
+    };
+  }
+
+  private sanitizeStudentRecord<
+    T extends {
+      enrollmentNumber: string;
+      issuedPasswordEnc?: string | null;
+      credentialsIssuedAt?: Date | null;
+      credentialsSentAt?: Date | null;
+      credentialsActivatedAt?: Date | null;
+    },
+  >(student: T, includeCredentialSecrets: boolean) {
+    const { issuedPasswordEnc, ...rest } = student;
+    const issuedPassword = includeCredentialSecrets
+      ? decryptIssuedPassword(issuedPasswordEnc)
+      : undefined;
+    const credentialStatus: 'PENDING' | 'GENERATED' | 'EMAILED' | 'ACTIVATED' =
+      student.credentialsActivatedAt
+        ? 'ACTIVATED'
+        : issuedPasswordEnc
+          ? student.credentialsSentAt
+            ? 'EMAILED'
+            : 'GENERATED'
+          : 'PENDING';
+
+    return {
+      ...rest,
+      loginUsername: student.enrollmentNumber,
+      hasIssuedPassword: Boolean(issuedPasswordEnc),
+      credentialStatus,
+      ...(includeCredentialSecrets ? { issuedPassword } : {}),
+    };
   }
 
   async updateAdmin(
@@ -427,7 +849,7 @@ export class StudentsService {
         tx,
       );
 
-      return updated;
+      return this.sanitizeStudentRecord(updated, false);
     });
   }
 
@@ -585,7 +1007,7 @@ export class StudentsService {
         tx,
       );
 
-      return updated;
+      return this.sanitizeStudentRecord(updated, false);
     });
   }
 
